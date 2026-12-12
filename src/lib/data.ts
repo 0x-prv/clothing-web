@@ -40,6 +40,11 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   maya_name: null,
   maya_number: null,
   maya_qr_url: null,
+  shop3d_enabled: true,
+  floor1_label: "Men",
+  floor1_category_id: null,
+  floor2_label: "Women",
+  floor2_category_id: null,
 };
 
 const PRODUCT_SELECT =
@@ -167,4 +172,44 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
     cacheLife("minutes");
     return null;
   }
+}
+
+// ------------------------------------------------------------- 3D shop hero
+
+export type ShopItem = { id: string; slug: string; name: string; price: number; image: string | null };
+export type ShopFloor = { label: string; categorySlug: string | null; items: ShopItem[] };
+
+const MAX_ITEMS_PER_FLOOR = 24;
+
+function toShopItem(p: Product): ShopItem {
+  return { id: p.id, slug: p.slug, name: p.name, price: p.price, image: p.images[0] ?? null };
+}
+
+/** Floors for the 3D shop hero, bottom floor first. Empty array = don't show the 3D shop. */
+export async function getShopFloors(): Promise<ShopFloor[]> {
+  "use cache";
+  cacheTag(TAGS.settings, TAGS.catalog);
+  const [settings, categories] = await Promise.all([getSettings(), getCategories()]);
+  if (!settings.shop3d_enabled) return [];
+
+  const configured = [
+    { label: settings.floor1_label, id: settings.floor1_category_id },
+    { label: settings.floor2_label, id: settings.floor2_category_id },
+  ].filter((f) => f.id);
+
+  if (!configured.length) {
+    // Not set up yet → one floor with the newest pieces
+    const items = (await getProducts({ limit: MAX_ITEMS_PER_FLOOR })).map(toShopItem);
+    return items.length ? [{ label: "New in", categorySlug: null, items }] : [];
+  }
+
+  const floors = await Promise.all(
+    configured.map(async (f): Promise<ShopFloor | null> => {
+      const cat = categories.find((c) => c.id === f.id);
+      if (!cat) return null;
+      const items = (await getProducts({ category: cat.slug, limit: MAX_ITEMS_PER_FLOOR })).map(toShopItem);
+      return { label: f.label || cat.name, categorySlug: cat.slug, items };
+    }),
+  );
+  return floors.filter((f): f is ShopFloor => !!f && f.items.length > 0);
 }

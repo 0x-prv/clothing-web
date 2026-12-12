@@ -27,6 +27,11 @@ export type StoreSettings = {
   maya_name: string | null;
   maya_number: string | null;
   maya_qr_url: string | null;
+  shop3d_enabled: boolean;
+  floor1_label: string | null;
+  floor1_category_id: string | null;
+  floor2_label: string | null;
+  floor2_category_id: string | null;
 };
 
 export type Category = {

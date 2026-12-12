@@ -2,6 +2,7 @@
 
 A minimalist e-commerce site for clothing brands, built to be deployed once per client.
 
+- **3D shop hero:** the home page opens on a 3D boutique inside a mall, with an open front, lights, and clothes on the racks. Each floor shows one category (e.g. 1F Men, 2F Women). Visitors pick a floor, swipe along the rail, and tap a piece to open it. The racks fill automatically from the products in the admin.
 - **Storefront:** home, shop with category filter, search and sort, product page with sizes and colors, bag, and checkout
 - **Checkout:** Cash on Delivery, or GCash/Maya with a QR code and an uploaded payment screenshot. Prices and stock are re-checked on the server, and stock is reserved in one database transaction.
 - **Customer accounts:** sign up, log in, order history, and saved contact details. Guest checkout also works.
@@ -47,6 +48,16 @@ Stack: **Next.js 16** (App Router, Cache Components) · **Supabase** (Postgres, 
 ### 4. Brand it
 In **Admin → Store settings**, set the store name, logo, colors, hero text and image, contact details, shipping, and GCash/Maya details. Then add products.
 
+### 5. Set up the 3D shop
+1. In **Admin → Categories**, create the categories for the floors (e.g. `Men`, `Women`).
+2. Add products to those categories.
+3. In **Admin → Store settings → 3D shop**, choose the category and name for Floor 1 and Floor 2.
+
+Photos with a **transparent background (PNG)** look best on the racks, like real clothes on hangers. Photos with a background show up as hanging cards. If no floors are set, the shop shows one floor with the newest products. Turning the 3D shop off brings back the regular image hero.
+
+### Updating an existing deploy
+Run any new files in `supabase/migrations/` in the SQL Editor, e.g. `002_shop_floors.sql` (adds the 3D shop floor settings).
+
 ---
 
 ## Local development
@@ -76,4 +87,5 @@ src/lib/auth.ts              getSession / requireUser / requireAdmin
 src/app/(store)/             storefront, checkout, login/signup, account
 src/app/admin/               admin dashboard + server actions
 src/components/store|admin   UI components
+src/components/store/shop3d  3D shop hero (three.js / React Three Fiber, loaded only in the browser)
 ```

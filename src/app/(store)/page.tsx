@@ -1,19 +1,23 @@
 import Link from "next/link";
-import { getCategories, getProducts, getSettings } from "@/lib/data";
+import { getCategories, getProducts, getSettings, getShopFloors } from "@/lib/data";
+import { Shop3DHero } from "@/components/store/shop3d/hero";
 import { ProductGrid } from "@/components/store/product-card";
 
 export default async function HomePage() {
-  const [s, featured, latest, categories] = await Promise.all([
+  const [s, featured, latest, categories, floors] = await Promise.all([
     getSettings(),
     getProducts({ featured: true, limit: 4 }),
     getProducts({ limit: 8 }),
     getCategories(),
+    getShopFloors(),
   ]);
   const spotlight = featured.length ? featured : latest.slice(0, 4);
 
   return (
     <>
-      {/* Hero */}
+      {floors.length > 0 ? (
+        <Shop3DHero floors={floors} storeName={s.store_name} heroTitle={s.hero_title} currency={s.currency} />
+      ) : (
       <section className="relative">
         <div className="mx-auto max-w-7xl px-5 md:px-8 pt-14 md:pt-24 pb-16 grid md:grid-cols-12 gap-10 items-end">
           <div className="md:col-span-6 fade-in">
@@ -44,6 +48,7 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+      )}
 
       {/* Categories */}
       {categories.length > 0 && (

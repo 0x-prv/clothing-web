@@ -235,6 +235,11 @@ export async function saveSettings(_prev: FormState, fd: FormData): Promise<Form
     maya_name: optStr(fd, "maya_name", 80),
     maya_number: optStr(fd, "maya_number", 30),
     maya_qr_url: url("maya_qr_url"),
+    shop3d_enabled: bool(fd, "shop3d_enabled"),
+    floor1_label: optStr(fd, "floor1_label", 30),
+    floor1_category_id: str(fd, "floor1_category_id", 40) || null,
+    floor2_label: optStr(fd, "floor2_label", 30),
+    floor2_category_id: str(fd, "floor2_category_id", 40) || null,
   };
   if (!row.cod_enabled && !row.gcash_enabled && !row.maya_enabled) {
     return { error: "Turn on at least one payment method." };

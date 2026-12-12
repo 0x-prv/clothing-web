@@ -153,6 +153,16 @@ create table if not exists public.product_variants (
 create index if not exists product_variants_product_idx on public.product_variants (product_id);
 
 -- ---------------------------------------------------------------------
+--  3D SHOP FLOORS
+-- ---------------------------------------------------------------------
+alter table public.store_settings
+  add column if not exists shop3d_enabled      boolean not null default true,
+  add column if not exists floor1_label        text default 'Men',
+  add column if not exists floor1_category_id  uuid references public.categories(id) on delete set null,
+  add column if not exists floor2_label        text default 'Women',
+  add column if not exists floor2_category_id  uuid references public.categories(id) on delete set null;
+
+-- ---------------------------------------------------------------------
 --  ORDERS
 -- ---------------------------------------------------------------------
 create sequence if not exists public.order_number_seq start 1001;

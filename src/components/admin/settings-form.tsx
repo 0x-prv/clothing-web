@@ -6,7 +6,15 @@ import type { StoreSettings } from "@/lib/types";
 import { btnPrimary, btnSecondary, Card, inputCls, labelCls } from "./ui";
 import { uploadPublicImage } from "./upload";
 
-export function SettingsForm({ storeId, settings: s }: { storeId: string; settings: StoreSettings }) {
+export function SettingsForm({
+  storeId,
+  settings: s,
+  categories,
+}: {
+  storeId: string;
+  settings: StoreSettings;
+  categories: { id: string; name: string }[];
+}) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveSettings, null);
   const [busy, setBusy] = useState(0);
 
@@ -31,6 +39,15 @@ export function SettingsForm({ storeId, settings: s }: { storeId: string; settin
         <Text name="hero_title" label="Hero headline" defaultValue={s.hero_title} />
         <Text name="hero_subtitle" label="Hero text" defaultValue={s.hero_subtitle} />
         <ImageField name="hero_image_url" label="Hero image" value={s.hero_image_url} storeId={storeId} onBusy={setBusy} />
+      </Section>
+
+      <Section title="3D shop (home page hero)">
+        <Check name="shop3d_enabled" label="Show the 3D shop on the home page" defaultChecked={s.shop3d_enabled} />
+        <p className="text-xs text-neutral-500">
+          Each floor shows the products of one category. Tip: photos with a transparent background (PNG) look best on the racks.
+        </p>
+        <Floor n={1} label={s.floor1_label} categoryId={s.floor1_category_id} categories={categories} />
+        <Floor n={2} label={s.floor2_label} categoryId={s.floor2_category_id} categories={categories} />
       </Section>
 
       <Section title="Contact & socials">
@@ -74,6 +91,37 @@ export function SettingsForm({ storeId, settings: s }: { storeId: string; settin
         {state?.ok && <p className="text-sm text-emerald-700">{state.message}</p>}
       </div>
     </form>
+  );
+}
+
+function Floor({
+  n,
+  label,
+  categoryId,
+  categories,
+}: {
+  n: 1 | 2;
+  label: string | null;
+  categoryId: string | null;
+  categories: { id: string; name: string }[];
+}) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 rounded-md border border-neutral-200 p-4">
+      <Text name={`floor${n}_label`} label={`Floor ${n} name`} defaultValue={label} placeholder={n === 1 ? "Men" : "Women"} />
+      <div>
+        <label className={labelCls} htmlFor={`floor${n}_category_id`}>
+          Floor {n} category
+        </label>
+        <select id={`floor${n}_category_id`} name={`floor${n}_category_id`} defaultValue={categoryId ?? ""} className={inputCls}>
+          <option value="">{n === 1 ? "— None (hide this floor) —" : "— None (single floor) —"}</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
   );
 }
 

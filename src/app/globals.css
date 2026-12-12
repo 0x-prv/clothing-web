@@ -35,66 +35,69 @@ body {
   color: var(--paper);
 }
 
-/* Small uppercase label used across the store */
-.eyebrow {
-  font-size: 0.6875rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-}
+/* Component classes live in a layer so utilities (hidden, w-full, …) can override them */
+@layer components {
+  /* Small uppercase label used across the store */
+  .eyebrow {
+    font-size: 0.6875rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
 
-/* Shared form controls */
-.field {
-  width: 100%;
-  border: 1px solid var(--line);
-  background: transparent;
-  padding: 0.7rem 0.85rem;
-  font-size: 0.9rem;
-  border-radius: 2px;
-  outline: none;
-  transition: border-color 150ms;
-}
-.field:focus {
-  border-color: var(--ink);
-}
-.label {
-  display: block;
-  font-size: 0.75rem;
-  margin-bottom: 0.35rem;
-  color: var(--muted);
-}
+  /* Shared form controls */
+  .field {
+    width: 100%;
+    border: 1px solid var(--line);
+    background: transparent;
+    padding: 0.7rem 0.85rem;
+    font-size: 0.9rem;
+    border-radius: 2px;
+    outline: none;
+    transition: border-color 150ms;
+  }
+  .field:focus {
+    border-color: var(--ink);
+  }
+  .label {
+    display: block;
+    font-size: 0.75rem;
+    margin-bottom: 0.35rem;
+    color: var(--muted);
+  }
 
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0.85rem 1.5rem;
-  font-size: 0.75rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  border: 1px solid var(--ink);
-  border-radius: 2px;
-  transition: opacity 150ms, background-color 150ms, color 150ms;
-  cursor: pointer;
-}
-.btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.btn-solid {
-  background: var(--ink);
-  color: var(--paper);
-}
-.btn-solid:not(:disabled):hover {
-  opacity: 0.85;
-}
-.btn-ghost {
-  background: transparent;
-  color: var(--ink);
-}
-.btn-ghost:not(:disabled):hover {
-  background: var(--ink);
-  color: var(--paper);
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.85rem 1.5rem;
+    font-size: 0.75rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    border: 1px solid var(--ink);
+    border-radius: 2px;
+    transition: opacity 150ms, background-color 150ms, color 150ms;
+    cursor: pointer;
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .btn-solid {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .btn-solid:not(:disabled):hover {
+    opacity: 0.85;
+  }
+  .btn-ghost {
+    background: transparent;
+    color: var(--ink);
+  }
+  .btn-ghost:not(:disabled):hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
