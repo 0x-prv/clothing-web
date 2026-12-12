@@ -15,13 +15,20 @@ const ShopCanvas = dynamic(() => import("./scene").then((m) => m.ShopCanvas), {
   loading: () => null,
 });
 
+// Checked once per page load. The test context is released right away: browsers only allow
+// ~16 live WebGL contexts and kill the oldest one (our shop) when the limit is hit.
+let webglSupport: boolean | undefined;
 function supportsWebGL() {
+  if (webglSupport !== undefined) return webglSupport;
   try {
     const c = document.createElement("canvas");
-    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+    const gl = (c.getContext("webgl2") || c.getContext("webgl")) as WebGLRenderingContext | null;
+    webglSupport = !!gl;
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
   } catch {
-    return false;
+    webglSupport = false;
   }
+  return webglSupport;
 }
 
 const noop = () => () => {};
