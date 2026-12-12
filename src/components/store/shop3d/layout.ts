@@ -77,17 +77,24 @@ export function roundCenters(width: number) {
 /** Spreads n pieces over the back wall, both side walls and two round racks — like a real store. */
 export function planFloor(n: number, width: number) {
   const backCap = Math.floor((width - 4.6) / SPACING);
-  // ~40% on the back wall; the rest goes to the side walls and — once there are enough
-  // pieces to make them look full — the round racks
-  const back = Math.min(n, backCap, n < 8 ? n : Math.max(6, Math.round(n * 0.4)));
-  let rest = n - back;
-  const useRounds = rest >= 6;
-  const perSide = useRounds ? Math.min(SIDE_CAP, Math.floor(rest * 0.25)) : Math.min(SIDE_CAP, Math.ceil(rest / 2));
-  const left = Math.min(perSide, rest);
-  const right = Math.min(perSide, rest - left);
-  rest -= left + right;
-  const roundL = Math.min(ROUND_CAP, Math.ceil(rest / 2));
-  const roundR = Math.min(ROUND_CAP, rest - roundL);
+  // Round racks always get pieces first (min 2 each) so the store looks like a real one even
+  // with few products; then the side walls; the back wall gets the rest.
+  let roundTotal = n < 6 ? 0 : Math.min(ROUND_CAP * 2, Math.max(4, Math.round(n * 0.35)));
+  const perSide = n < 10 ? 0 : Math.min(SIDE_CAP, Math.max(1, Math.floor(n * 0.08)));
+  let left = perSide;
+  let right = perSide;
+  let back = n - roundTotal - left - right;
+  // too many for the back wall: push the extra to the sides, then to the round racks
+  let extra = Math.max(0, back - backCap);
+  back -= extra;
+  while (extra > 0 && (left < SIDE_CAP || right < SIDE_CAP)) {
+    if (left <= right && left < SIDE_CAP) left++;
+    else right++;
+    extra--;
+  }
+  roundTotal += Math.min(extra, ROUND_CAP * 2 - roundTotal);
+  const roundL = Math.ceil(roundTotal / 2);
+  const roundR = roundTotal - roundL;
 
   const out: Placement[] = [];
   for (let i = 0; i < back; i++) {
