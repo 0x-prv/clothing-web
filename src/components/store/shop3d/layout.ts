@@ -11,8 +11,8 @@ export const BACK_Z = -DEPTH + 0.42; // back wall rail
 export const SPACING = 0.78; // face-out garments along a rail
 const SIDE_SPACING = 0.74;
 const SIDE_CAP = 3;
-const ROUND_CAP = 5;
-export const ROUND_R = 0.55;
+const ROUND_CAP = 7;
+export const ROUND_R = 0.6;
 
 export type RackKind = "back" | "left" | "right" | "roundL" | "roundR";
 

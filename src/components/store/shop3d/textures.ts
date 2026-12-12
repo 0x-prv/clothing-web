@@ -387,3 +387,67 @@ export function makeSpineTexture(color: string, variant: number) {
   spineCache.set(key, t);
   return t;
 }
+
+let leafTexture: THREE.CanvasTexture | null = null;
+
+/** Fiddle-leaf fig leaf: violin shape, glossy green with a pale midrib and side veins (alpha outside). */
+export function makeLeafTexture() {
+  if (leafTexture) return leafTexture;
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 256;
+  const g = c.getContext("2d")!;
+  // base of the leaf at the bottom (y=256), tip at the top
+  const leaf = new Path2D();
+  leaf.moveTo(64, 252);
+  leaf.bezierCurveTo(40, 236, 26, 200, 30, 168);
+  leaf.bezierCurveTo(34, 140, 18, 112, 10, 80);
+  leaf.bezierCurveTo(2, 40, 34, 6, 64, 4);
+  leaf.bezierCurveTo(94, 6, 126, 40, 118, 80);
+  leaf.bezierCurveTo(110, 112, 94, 140, 98, 168);
+  leaf.bezierCurveTo(102, 200, 88, 236, 64, 252);
+  leaf.closePath();
+  const grad = g.createLinearGradient(0, 0, 128, 256);
+  grad.addColorStop(0, "#5a7a3e");
+  grad.addColorStop(0.5, "#3f5f2c");
+  grad.addColorStop(1, "#2c4720");
+  g.fillStyle = grad;
+  g.fill(leaf);
+  g.save();
+  g.clip(leaf);
+  // gloss band
+  const gl = g.createLinearGradient(20, 0, 108, 0);
+  gl.addColorStop(0, "rgba(255,255,255,0)");
+  gl.addColorStop(0.35, "rgba(255,255,240,0.10)");
+  gl.addColorStop(0.5, "rgba(255,255,240,0.02)");
+  gl.addColorStop(1, "rgba(0,0,0,0.18)");
+  g.fillStyle = gl;
+  g.fillRect(0, 0, 128, 256);
+  // side veins
+  g.strokeStyle = "rgba(190, 210, 140, 0.35)";
+  g.lineWidth = 1.6;
+  for (let y = 40; y < 236; y += 22) {
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(64, y + 14);
+      g.quadraticCurveTo(64 + s * 22, y + 4, 64 + s * 50, y - 10);
+      g.stroke();
+    }
+  }
+  // edge darkening
+  g.strokeStyle = "rgba(20, 35, 12, 0.45)";
+  g.lineWidth = 5;
+  g.stroke(leaf);
+  g.restore();
+  // midrib
+  g.strokeStyle = "rgba(210, 222, 160, 0.75)";
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(64, 252);
+  g.quadraticCurveTo(62, 130, 64, 16);
+  g.stroke();
+  leafTexture = new THREE.CanvasTexture(c);
+  leafTexture.colorSpace = THREE.SRGBColorSpace;
+  leafTexture.anisotropy = 4;
+  return leafTexture;
+}

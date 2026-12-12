@@ -24,7 +24,7 @@ export function SampleProducts({ sampleCount }: { sampleCount: number }) {
             <p className="mt-0.5 text-sm leading-relaxed text-neutral-500">
               {has
                 ? "They fill the 3D shop, homepage and shop pages. Remove them before you start selling your own products."
-                : "Add 32 sample T-shirts (Men and Women, with sizes and stock) to preview the finished store. You can remove them anytime."}
+                : "Add 52 sample T-shirts (Men and Women, with sizes and stock) to preview the finished store. You can remove them anytime."}
             </p>
           </div>
         </div>

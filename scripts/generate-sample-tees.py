@@ -333,6 +333,27 @@ CATALOG = [
     ("women-relaxed-white", "regular", "#efebe3", {}),
     ("women-studio-rose", "baby", "#c9a29b", {"print_text": "Studio", "print_kind": "chest", "print_color": "#2a2622"}),
     ("women-graphic-heather", "oversized", "#a3a3a1", {"heather": True, "print_text": "Studio", "print_kind": "center", "print_color": "#1d1d1d"}),
+    # third batch (fills the round racks)
+    ("men-essential-sky", "regular", "#9fb3c8", {}),
+    ("men-essential-charcoal", "regular", "#3a3a3c", {}),
+    ("men-heavyweight-black", "regular", "#151515", {}),
+    ("men-heavyweight-stone", "regular", "#b9b2a6", {}),
+    ("men-oversized-white", "oversized", "#efebe3", {}),
+    ("men-oversized-olive", "oversized", "#4f5a43", {}),
+    ("men-graphic-white", "oversized", "#efebe3", {"print_text": "Studio", "print_kind": "center", "print_color": "#1d1d1d"}),
+    ("men-studio-navy", "regular", "#1f2a3a", {"print_text": "Studio", "print_kind": "chest", "print_color": "#ece8df"}),
+    ("men-pocket-sand", "regular", "#cbb79b", {"print_kind": "pocket"}),
+    ("men-pocket-black", "regular", "#1c1c1c", {"print_kind": "pocket"}),
+    ("women-baby-lilac", "baby", "#b6abc6", {}),
+    ("women-baby-mocha", "baby", "#7a6150", {}),
+    ("women-baby-sky", "baby", "#a9bdd1", {}),
+    ("women-relaxed-black", "regular", "#1c1c1c", {}),
+    ("women-relaxed-sage", "regular", "#9aa592", {}),
+    ("women-oversized-black", "oversized", "#1c1c1c", {}),
+    ("women-oversized-butter", "oversized", "#e8d9a2", {}),
+    ("women-studio-white", "baby", "#efebe3", {"print_text": "Studio", "print_kind": "chest", "print_color": "#2a2622"}),
+    ("women-graphic-cream", "oversized", "#ebe3d2", {"print_text": "Studio", "print_kind": "center", "print_color": "#2a2622"}),
+    ("women-pocket-heather", "regular", "#a3a3a1", {"heather": True, "print_kind": "pocket"}),
 ]
 
 def build_all(out_dir):

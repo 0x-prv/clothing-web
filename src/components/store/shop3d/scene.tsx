@@ -1,11 +1,11 @@
 "use client";
 
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Environment, Lightformer, RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 import type { ShopFloor, ShopItem } from "@/lib/data";
-import { makeGarmentTexture, makeMarqueeTexture, makeSpineTexture, makeTextTexture, makeTileTexture, makeWoodTexture } from "./textures";
+import { makeGarmentTexture, makeLeafTexture, makeMarqueeTexture, makeSpineTexture, makeTextTexture, makeTileTexture, makeWoodTexture } from "./textures";
 import {
   BACK_Z,
   BASE_H,
@@ -494,8 +494,8 @@ function Storey({
         roundZ={rc.z}
         hasSides={[plan.counts.left > 0, plan.counts.right > 0]}
       />
-      <Plant position={[-W / 2 + 0.6, 0, -0.7]} />
-      <Plant position={[W / 2 - 0.6, 0, -0.7]} />
+      <Plant position={[-W / 2 + 0.6, 0, -0.7]} seed={index * 2 + 1} />
+      <Plant position={[W / 2 - 0.6, 0, -0.7]} seed={index * 2 + 2} />
     </group>
   );
 }
@@ -1141,24 +1141,136 @@ function LoungeChair({ position, rotationY, fabric }: { position: [number, numbe
   );
 }
 
-function Plant({ position }: { position: [number, number, number] }) {
+// ---- potted fiddle-leaf fig ----
+const potMaterial = new THREE.MeshStandardMaterial({ color: "#ece6dc", roughness: 0.55 });
+const soilMaterial = new THREE.MeshStandardMaterial({ color: "#3b2d22", roughness: 1 });
+const barkMaterial = new THREE.MeshStandardMaterial({ color: "#6e5a46", roughness: 0.9 });
+let leafMaterial: THREE.MeshStandardMaterial | null = null;
+function getLeafMaterial() {
+  leafMaterial ??= new THREE.MeshStandardMaterial({
+    map: makeLeafTexture(),
+    alphaTest: 0.5,
+    side: THREE.DoubleSide,
+    roughness: 0.45,
+    metalness: 0,
+  });
+  return leafMaterial;
+}
+
+/** Leaf card with its base at the origin, pointing +y, gently cupped and bent. */
+const leafGeometry = (() => {
+  const geo = new THREE.PlaneGeometry(0.62, 1, 4, 6);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i) + 0.5; // 0 at the base, 1 at the tip
+    pos.setY(i, y);
+    pos.setZ(i, x * x * 0.55 - y * y * 0.18); // cup across, droop toward the tip
+  }
+  geo.computeVertexNormals();
+  return geo;
+})();
+
+const potGeometry = new THREE.LatheGeometry(
+  [
+    new THREE.Vector2(0, 0),
+    new THREE.Vector2(0.15, 0),
+    new THREE.Vector2(0.17, 0.02),
+    new THREE.Vector2(0.2, 0.2),
+    new THREE.Vector2(0.215, 0.4),
+    new THREE.Vector2(0.225, 0.47),
+    new THREE.Vector2(0.21, 0.48),
+    new THREE.Vector2(0.195, 0.44),
+  ],
+  40,
+);
+
+function Plant({ position, seed = 1 }: { position: [number, number, number]; seed?: number }) {
+  const leaves = useRef<THREE.InstancedMesh>(null);
+
+  const { trunk, branches, leafMatrices, leafColors } = useMemo(() => {
+    const r = rand(seed * 17 + 3);
+    const trunkCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.42, 0),
+      new THREE.Vector3(0.03, 0.8, 0.01),
+      new THREE.Vector3(-0.02, 1.15, 0),
+      new THREE.Vector3(0.01, 1.55, 0.02),
+    ]);
+    const branchCurves: THREE.CatmullRomCurve3[] = [trunkCurve];
+    const nb = 6;
+    for (let i = 0; i < nb; i++) {
+      const a = (i / nb) * Math.PI * 2 + r() * 0.8;
+      const startT = 0.35 + r() * 0.5;
+      const start = trunkCurve.getPoint(startT);
+      const len = 0.3 + r() * 0.3;
+      branchCurves.push(
+        new THREE.CatmullRomCurve3([
+          start,
+          start.clone().add(new THREE.Vector3(Math.cos(a) * len * 0.45, len * 0.45, Math.sin(a) * len * 0.45)),
+          start.clone().add(new THREE.Vector3(Math.cos(a) * len, len * 0.85, Math.sin(a) * len)),
+        ]),
+      );
+    }
+
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const col = new THREE.Color();
+    const mats: THREE.Matrix4[] = [];
+    const cols: THREE.Color[] = [];
+    branchCurves.forEach((curve, bi) => {
+      const count = bi === 0 ? 20 : 13;
+      for (let k = 0; k < count; k++) {
+        const t = bi === 0 ? 0.35 + (k / count) * 0.65 : 0.25 + (k / count) * 0.75;
+        const p = curve.getPoint(t);
+        const tangent = curve.getTangent(t);
+        const yaw = Math.atan2(tangent.x, tangent.z) + (k * 2.4 + r() * 0.9); // spiral around the stem
+        const pitch = 0.35 + r() * 0.75 - (t > 0.9 ? 0.25 : 0); // tips point more upward
+        e.set(pitch, yaw, (r() - 0.5) * 0.6, "YXZ");
+        q.setFromEuler(e);
+        const size = 0.18 + r() * 0.12 + (t > 0.85 ? -0.04 : 0);
+        m.compose(p, q, new THREE.Vector3(size, size, size));
+        mats.push(m.clone());
+        col.setHSL(0.27 + r() * 0.04, 0.35 + r() * 0.15, 0.62 + r() * 0.35);
+        cols.push(col.clone());
+      }
+    });
+    return { trunk: trunkCurve, branches: branchCurves.slice(1), leafMatrices: mats, leafColors: cols };
+  }, [seed]);
+
+  const trunkGeo = useMemo(() => new THREE.TubeGeometry(trunk, 24, 0.022, 8, false), [trunk]);
+  const branchGeos = useMemo(() => branches.map((b) => new THREE.TubeGeometry(b, 12, 0.011, 6, false)), [branches]);
+  useEffect(
+    () => () => {
+      trunkGeo.dispose();
+      branchGeos.forEach((g) => g.dispose());
+    },
+    [trunkGeo, branchGeos],
+  );
+
+  useLayoutEffect(() => {
+    const mesh = leaves.current;
+    if (!mesh) return;
+    leafMatrices.forEach((mat, i) => {
+      mesh.setMatrixAt(i, mat);
+      mesh.setColorAt(i, leafColors[i]);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [leafMatrices, leafColors]);
+
   return (
-    <group position={position}>
-      <mesh position={[0, 0.25, 0]}>
-        <cylinderGeometry args={[0.2, 0.16, 0.5, 20]} />
-        <meshStandardMaterial color="#e8e2d8" roughness={0.7} />
+    <group position={position} scale={1.08}>
+      <mesh geometry={potGeometry} material={potMaterial} />
+      <mesh position={[0, 0.43, 0]} rotation-x={-Math.PI / 2} material={soilMaterial}>
+        <circleGeometry args={[0.2, 32]} />
       </mesh>
-      {[
-        [0, 0.85, 0, 0.32],
-        [0.15, 1.1, 0.05, 0.24],
-        [-0.14, 1.05, -0.04, 0.26],
-        [0.02, 1.35, 0, 0.2],
-      ].map(([x, y, z, r], i) => (
-        <mesh key={i} position={[x, y, z]}>
-          <icosahedronGeometry args={[r, 1]} />
-          <meshStandardMaterial color={i % 2 ? "#5d7350" : "#4b6142"} roughness={0.9} flatShading />
-        </mesh>
+      <mesh geometry={trunkGeo} material={barkMaterial} />
+      {branchGeos.map((g, i) => (
+        <mesh key={i} geometry={g} material={barkMaterial} />
       ))}
+      <instancedMesh ref={leaves} args={[leafGeometry, getLeafMaterial(), leafMatrices.length]} />
     </group>
   );
 }
