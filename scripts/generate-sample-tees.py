@@ -319,11 +319,27 @@ CATALOG = [
     ("women-studio-cream", "baby", "#ebe3d2", {"print_text": "Studio", "print_kind": "chest", "print_color": "#2a2622"}),
     ("women-graphic-black", "oversized", "#1c1c1c", {"print_text": "Studio", "print_kind": "center"}),
     ("women-relaxed-lilac", "regular", "#b6abc6", {}),
+    # more men
+    ("men-essential-forest", "regular", "#2f4a3a", {}),
+    ("men-essential-burgundy", "regular", "#5a2330", {}),
+    ("men-heavyweight-cream", "regular", "#ece5d6", {}),
+    ("men-oversized-black-graphic", "oversized", "#1c1c1c", {"print_text": "Studio", "print_kind": "center"}),
+    ("men-pocket-navy", "regular", "#1f2a3a", {"print_kind": "pocket"}),
+    ("men-studio-heather", "regular", "#9b9b99", {"heather": True, "print_text": "Studio", "print_kind": "chest", "print_color": "#1d1d1d"}),
+    # more women
+    ("women-baby-butter", "baby", "#e8d9a2", {}),
+    ("women-baby-navy", "baby", "#1f2a3a", {}),
+    ("women-oversized-sage", "oversized", "#9aa592", {}),
+    ("women-relaxed-white", "regular", "#efebe3", {}),
+    ("women-studio-rose", "baby", "#c9a29b", {"print_text": "Studio", "print_kind": "chest", "print_color": "#2a2622"}),
+    ("women-graphic-heather", "oversized", "#a3a3a1", {"heather": True, "print_text": "Studio", "print_kind": "center", "print_color": "#1d1d1d"}),
 ]
 
 def build_all(out_dir):
     os.makedirs(out_dir, exist_ok=True)
     for i, (slug, style, color, kw) in enumerate(CATALOG):
+        if os.environ.get("ONLY_MISSING") and os.path.exists(os.path.join(out_dir, f"{slug}.webp")):
+            continue
         render(style, color, os.path.join(out_dir, f"{slug}.webp"), seed=11 + i, **kw)
         print("built", slug)
 

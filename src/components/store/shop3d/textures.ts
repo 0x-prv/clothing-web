@@ -325,3 +325,65 @@ export function makeMarqueeTexture(text: string) {
   t.anisotropy = 4;
   return { texture: t, aspect: c.width / c.height };
 }
+
+const spineCache = new Map<string, THREE.CanvasTexture>();
+
+/** Cloth/leather book spine: colour, worn edges, gold bands and a title block. */
+export function makeSpineTexture(color: string, variant: number) {
+  const key = `${color}|${variant % 4}`;
+  const cached = spineCache.get(key);
+  if (cached) return cached;
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 256;
+  const g = c.getContext("2d")!;
+  g.fillStyle = color;
+  g.fillRect(0, 0, 64, 256);
+  // rounded-spine shading
+  const sh = g.createLinearGradient(0, 0, 64, 0);
+  sh.addColorStop(0, "rgba(0,0,0,0.35)");
+  sh.addColorStop(0.25, "rgba(255,255,255,0.10)");
+  sh.addColorStop(0.6, "rgba(0,0,0,0)");
+  sh.addColorStop(1, "rgba(0,0,0,0.38)");
+  g.fillStyle = sh;
+  g.fillRect(0, 0, 64, 256);
+  // cloth grain
+  for (let i = 0; i < 500; i++) {
+    g.fillStyle = Math.random() > 0.5 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.06)";
+    g.fillRect(Math.random() * 64, Math.random() * 256, 1, 2 + Math.random() * 4);
+  }
+  const gold = "rgba(214, 186, 128, 0.85)";
+  const v = variant % 4;
+  g.fillStyle = gold;
+  if (v === 0 || v === 2) {
+    g.fillRect(6, 22, 52, 3);
+    g.fillRect(6, 230, 52, 3);
+  }
+  if (v === 1) {
+    g.fillRect(6, 18, 52, 2);
+    g.fillRect(6, 24, 52, 2);
+    g.fillRect(6, 230, 52, 2);
+    g.fillRect(6, 236, 52, 2);
+  }
+  // title (a few short "letters" stacked down the spine) or a label panel
+  if (v === 3) {
+    g.fillStyle = "rgba(240, 232, 214, 0.9)";
+    g.fillRect(10, 60, 44, 70);
+    g.fillStyle = "rgba(40,30,20,0.6)";
+    for (let y = 72; y < 124; y += 10) g.fillRect(16, y, 32 - ((y * 7) % 12), 3);
+  } else {
+    g.fillStyle = gold;
+    let y = 50 + ((variant * 13) % 30);
+    const n = 5 + (variant % 4);
+    for (let i = 0; i < n; i++) {
+      g.fillRect(24, y, 16, 7);
+      y += 11;
+    }
+    g.fillRect(26, 205, 12, 6);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  spineCache.set(key, t);
+  return t;
+}

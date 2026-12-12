@@ -40,9 +40,14 @@ export function shopWidth(floors: { items: unknown[] }[]) {
   return n <= 10 ? 12 : n <= 18 ? 13.5 : 15;
 }
 
-/** Total height of the storefront seen from outside: all floors + the sign on top. */
+/** Slim black roof band above the top floor. */
+export const ROOF_H = 0.3;
+/** Black base under the shop front carrying the scrolling marquee. */
+export const BASE_H = 0.5;
+
+/** Total height of the storefront seen from outside: base + all floors + roof band. */
 export function storefrontHeight(levels: number) {
-  return levels * FLOOR_H + 1.1;
+  return BASE_H + levels * FLOOR_H + ROOF_H;
 }
 
 /** The building's outer walls stick out this far beyond the shop width (both sides together). */
@@ -72,13 +77,14 @@ export function roundCenters(width: number) {
 /** Spreads n pieces over the back wall, both side walls and two round racks — like a real store. */
 export function planFloor(n: number, width: number) {
   const backCap = Math.floor((width - 4.6) / SPACING);
-  // wider shops (wide screens) put more pieces on the back wall
-  const backShare = Math.min(0.6, 0.4 + Math.max(0, width - 13.5) / 40);
-  // from 8 pieces up, some go on the side walls / round racks so the shop looks fully merchandised
-  const back = Math.min(n, backCap, n < 8 ? n : Math.max(6, Math.round(n * backShare)));
+  // ~40% on the back wall; the rest goes to the side walls and — once there are enough
+  // pieces to make them look full — the round racks
+  const back = Math.min(n, backCap, n < 8 ? n : Math.max(6, Math.round(n * 0.4)));
   let rest = n - back;
-  const left = Math.min(SIDE_CAP, Math.ceil(rest / 2));
-  const right = Math.min(SIDE_CAP, rest - left);
+  const useRounds = rest >= 6;
+  const perSide = useRounds ? Math.min(SIDE_CAP, Math.floor(rest * 0.25)) : Math.min(SIDE_CAP, Math.ceil(rest / 2));
+  const left = Math.min(perSide, rest);
+  const right = Math.min(perSide, rest - left);
   rest -= left + right;
   const roundL = Math.min(ROUND_CAP, Math.ceil(rest / 2));
   const roundR = Math.min(ROUND_CAP, rest - roundL);

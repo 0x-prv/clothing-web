@@ -302,7 +302,7 @@ export function Shop3DHero({
 
       <div className={`transition-opacity duration-700 ${introDone ? "opacity-100" : "pointer-events-none opacity-0"}`}>
         {/* elevator panel: bottom row on phones, vertical on the right on desktop */}
-        <div className="absolute left-4 bottom-5 md:left-auto md:bottom-auto md:right-8 md:top-1/2 md:-translate-y-1/2 flex md:flex-col gap-1.5 rounded-full bg-paper/90 p-1.5 shadow-sm backdrop-blur">
+        <div className={`absolute left-4 ${zoomed ? "bottom-5" : "bottom-16"} md:left-auto md:bottom-auto md:right-8 md:top-1/2 md:-translate-y-1/2 flex md:flex-col gap-1.5 rounded-full bg-paper/90 p-1.5 shadow-sm backdrop-blur`}>
           {[...floors.keys()].reverse().map((i) => (
             <button
               key={i}
@@ -332,7 +332,7 @@ export function Shop3DHero({
 
         {/* hint on the storefront view */}
         {!zoomed && (
-          <p className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 hidden md:block eyebrow text-ink/70 bg-paper/75 px-4 py-2 rounded-full backdrop-blur">
+          <p className="pointer-events-none absolute bottom-[4.5rem] left-1/2 -translate-x-1/2 hidden md:block eyebrow text-ink/70 bg-paper/75 px-4 py-2 rounded-full backdrop-blur">
             {floors.length > 1 ? "Choose a floor to step inside" : "Tap the shop to step inside"}
           </p>
         )}
@@ -390,7 +390,7 @@ export function Shop3DHero({
           </p>
         )}
 
-        <Link href={shopHref} className="absolute md:bottom-8 md:right-8 btn btn-solid px-4 py-3 hidden md:inline-flex">
+        <Link href={shopHref} className={`absolute ${zoomed ? "md:bottom-8" : "md:bottom-[4.5rem]"} md:right-8 btn btn-solid px-4 py-3 hidden md:inline-flex`}>
           {zoomed ? `Shop ${current?.label ?? "all"}` : "Shop all"}
         </Link>
       </div>

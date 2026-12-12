@@ -2,12 +2,14 @@
 
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
-import { Environment, Lightformer } from "@react-three/drei";
+import { Environment, Lightformer, RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 import type { ShopFloor, ShopItem } from "@/lib/data";
-import { makeGarmentTexture, makeMarqueeTexture, makeTextTexture, makeTileTexture, makeWoodTexture } from "./textures";
+import { makeGarmentTexture, makeMarqueeTexture, makeSpineTexture, makeTextTexture, makeTileTexture, makeWoodTexture } from "./textures";
 import {
   BACK_Z,
+  BASE_H,
+  ROOF_H,
   CEIL_H,
   DEPTH,
   FLOOR_H,
@@ -199,9 +201,9 @@ function CameraRig({
       // land on the left/right edges too (portrait screens crop the sides instead).
       const vHalf = THREE.MathUtils.degToRad(cam.fov / 2);
       const contentH = storefrontHeight(r.levels) * 0.985; // tiny overscan so no background peeks through
-      const front = 0.4; // front faces of the walls / sign
+      const front = 0.4; // front faces of the walls / base / roof band
       const dist = front + contentH / 2 / Math.tan(vHalf);
-      const cy = storefrontHeight(r.levels) / 2;
+      const cy = storefrontHeight(r.levels) / 2 - BASE_H;
       cam.position.lerp(goal.current.set(0, cy, dist), k);
       look.current.lerp(goal.current.set(0, cy, -2), k);
     }
@@ -268,7 +270,7 @@ function Shop({
       <directionalLight ref={sun} position={[2, 8, 8]} intensity={0} color="#fff4e2" />
 
       {/* polished floor in front of the shop */}
-      <mesh rotation-x={-Math.PI / 2} position={[0, -0.001, 9]}>
+      <mesh rotation-x={-Math.PI / 2} position={[0, -BASE_H - 0.001, 9]}>
         <planeGeometry args={[W + 40, 20]} />
         <meshStandardMaterial map={tile} roughness={0.22} metalness={0.05} />
       </mesh>
@@ -287,8 +289,8 @@ function Shop({
 
       {/* building shell: side walls + slab edges between floors */}
       {[-1, 1].map((side) => (
-        <mesh key={side} position={[side * (W / 2 + 0.23), topY / 2, -DEPTH / 2 + 0.1]}>
-          <boxGeometry args={[0.4, topY + 0.6, DEPTH + 0.4]} />
+        <mesh key={side} position={[side * (W / 2 + 0.23), (topY + ROOF_H - BASE_H) / 2, -DEPTH / 2 + 0.1]}>
+          <boxGeometry args={[0.4, topY + ROOF_H + BASE_H, DEPTH + 0.4]} />
           <meshStandardMaterial color={COLORS.frame} roughness={0.5} />
         </mesh>
       ))}
@@ -299,18 +301,35 @@ function Shop({
         </mesh>
       ))}
 
-      <StoreSign text={signText} width={W} y={topY} />
+      <RoofBand width={W} y={topY} />
+      <BaseMarquee text={signText} width={W} />
     </IntroCtx.Provider>
   );
 }
 
-/** Black fascia above the shop with a scrolling LED-style marquee (text set in the admin). */
-function StoreSign({ text, width, y }: { text: string; width: number; y: number }) {
-  const { led, power } = useIntro();
+/** Slim black band over the top floor, with a warm light strip under it. */
+function RoofBand({ width, y }: { width: number; y: number }) {
+  const { led } = useIntro();
+  return (
+    <group position={[0, y + ROOF_H / 2 - 0.05, 0.2]}>
+      <mesh>
+        <boxGeometry args={[width + 0.86, ROOF_H + 0.1, 0.4]} />
+        <meshStandardMaterial color={COLORS.frame} roughness={0.45} />
+      </mesh>
+      <mesh position={[0, -(ROOF_H + 0.1) / 2 - 0.001, 0.05]} rotation-x={Math.PI / 2} material={led}>
+        <planeGeometry args={[width, 0.04]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Black base under the shop front with a small scrolling LED marquee (text set in the admin). */
+function BaseMarquee({ text, width }: { text: string; width: number }) {
+  const { power } = useIntro();
   const marquee = useMarqueeTexture(text);
   const mat = useRef<THREE.MeshBasicMaterial>(null);
-  const textH = 0.42;
-  const panelW = width - 0.2;
+  const textH = 0.2;
+  const panelW = width - 0.4;
   const tileW = marquee ? textH * marquee.aspect : 1;
 
   // scroll through the material (R3F idiom: mutate three objects from the frame loop)
@@ -318,19 +337,18 @@ function StoreSign({ text, width, y }: { text: string; width: number; y: number 
     const m = mat.current;
     if (!m?.map) return;
     m.map.repeat.set(panelW / tileW, 1);
-    m.map.offset.x += (dt * 0.9) / tileW; // ~0.9 m/s, right to left
+    m.map.offset.x += (dt * 0.7) / tileW; // right to left
     m.color.setScalar(0.15 + 0.85 * Math.min(1, power.current * 1.6));
   });
 
   return (
-    <group position={[0, y + 0.55, 0.12]}>
+    <group position={[0, -BASE_H / 2, 0.2]}>
       <mesh>
-        <boxGeometry args={[width + 0.8, 1.1, 0.4]} />
-        <meshStandardMaterial color={COLORS.frame} roughness={0.45} />
+        <boxGeometry args={[width + 0.86, BASE_H, 0.4]} />
+        <meshStandardMaterial color={COLORS.frame} roughness={0.5} />
       </mesh>
-      {/* recessed dark panel the text runs across */}
       <mesh position={[0, 0, 0.202]}>
-        <planeGeometry args={[panelW, 0.72]} />
+        <planeGeometry args={[panelW, 0.3]} />
         <meshBasicMaterial color="#0a0908" />
       </mesh>
       {marquee && (
@@ -339,9 +357,6 @@ function StoreSign({ text, width, y }: { text: string; width: number; y: number 
           <meshBasicMaterial ref={mat} map={marquee.texture} transparent toneMapped={false} />
         </mesh>
       )}
-      <mesh position={[0, -0.56, 0.12]} rotation-x={Math.PI / 2} material={led}>
-        <planeGeometry args={[width, 0.05]} />
-      </mesh>
     </group>
   );
 }
@@ -465,6 +480,7 @@ function Storey({
       })}
 
       <WallShelves width={W} backLength={backLen} seed={index} />
+      <LoungeSet position={[0, 0, -3.3]} seed={index} />
       <TrackLights width={W} floorIndex={index} sideZ={sideZ} />
       <Plant position={[-W / 2 + 0.6, 0, -0.7]} />
       <Plant position={[W / 2 - 0.6, 0, -0.7]} />
@@ -790,28 +806,182 @@ function hash(s: string) {
 
 // ----------------------------------------------------------------- decor
 function WallShelves({ width, backLength, seed }: { width: number; backLength: number; seed: number }) {
-  // folded stacks on the back wall, beside the hanging rail
+  // wooden wall shelves with books and a few objects, beside the hanging rail
   const x = Math.min(width / 2 - 1.3, backLength / 2 + 1.1);
   if (x < backLength / 2 + 0.75) return null;
-  const stacks = [-1, 1].flatMap((side) => [0, 1, 2].map((row) => ({ x: side * x, y: 0.8 + row * 0.55, row, side })));
+  const shelves = [-1, 1].flatMap((side) => [0, 1, 2].map((row) => ({ x: side * x, y: 0.85 + row * 0.55, row, side })));
   return (
     <group position={[0, 0, -DEPTH + 0.22]}>
-      {stacks.map(({ x: sx0, y, row, side }) => (
-        <group key={`${side}${row}`} position={[sx0, y, 0]}>
+      {shelves.map(({ x: sx, y, row, side }) => (
+        <group key={`${side}${row}`} position={[sx, y, 0]}>
           <mesh>
-            <boxGeometry args={[1.3, 0.04, 0.36]} />
-            <meshStandardMaterial color="#c9b296" roughness={0.6} />
+            <boxGeometry args={[1.3, 0.035, 0.34]} />
+            <meshStandardMaterial color="#b89a76" roughness={0.55} />
           </mesh>
-          {[-0.42, -0.05, 0.32].map((sx, k) =>
-            Array.from({ length: 2 + ((k + row + seed) % 3) }).map((_, j) => (
-              <mesh key={`${k}-${j}`} position={[sx, 0.045 + j * 0.06, 0]}>
-                <boxGeometry args={[0.32, 0.055, 0.28]} />
-                <meshStandardMaterial color={FABRICS[(k * 3 + j + row + seed) % FABRICS.length]} roughness={0.95} />
-              </mesh>
-            )),
-          )}
+          <ShelfBooks seed={seed * 11 + row * 3 + (side > 0 ? 7 : 0)} />
         </group>
       ))}
+    </group>
+  );
+}
+
+const BOOK_COLORS = ["#1f2a3a", "#5a2330", "#2f4a3a", "#e6dcc6", "#1c1c1c", "#9a7b55", "#6b4f3a", "#c9b79a", "#3a3f46", "#7a2e2a"];
+const pageMaterial = new THREE.MeshStandardMaterial({ color: "#efe6d2", roughness: 0.9 });
+
+function rand(seed: number) {
+  let s = seed * 9301 + 49297;
+  return () => {
+    s = (s * 9301 + 49297) % 233280;
+    return s / 233280;
+  };
+}
+
+/** A row of upright books, a small lying stack and sometimes a vase — like a real styled shelf. */
+function ShelfBooks({ seed }: { seed: number }) {
+  const items = useMemo(() => {
+    const r = rand(seed);
+    const out: { kind: "up" | "flat" | "vase"; x: number; w: number; h: number; d: number; color: string; v: number; lean: number }[] = [];
+    let x = -0.6;
+    const stackAt = r() > 0.5 ? "start" : "end";
+    if (stackAt === "start") {
+      for (let i = 0; i < 2 + Math.floor(r() * 2); i++) {
+        out.push({ kind: "flat", x: -0.46, w: 0.24 - i * 0.02, h: 0.035 + r() * 0.015, d: 0.18, color: BOOK_COLORS[Math.floor(r() * BOOK_COLORS.length)], v: i, lean: 0 });
+      }
+      x = -0.3;
+    }
+    const end = stackAt === "end" ? 0.25 : 0.6;
+    while (x < end) {
+      const w = 0.032 + r() * 0.03;
+      out.push({ kind: "up", x: x + w / 2, w, h: 0.2 + r() * 0.1, d: 0.16 + r() * 0.06, color: BOOK_COLORS[Math.floor(r() * BOOK_COLORS.length)], v: Math.floor(r() * 8), lean: 0 });
+      x += w + 0.004;
+    }
+    if (out.length && r() > 0.4) out[out.length - 1].lean = -0.18; // last book leaning
+    if (stackAt === "end") {
+      for (let i = 0; i < 2 + Math.floor(r() * 2); i++) {
+        out.push({ kind: "flat", x: 0.45, w: 0.24 - i * 0.02, h: 0.035 + r() * 0.015, d: 0.18, color: BOOK_COLORS[Math.floor(r() * BOOK_COLORS.length)], v: i + 3, lean: 0 });
+      }
+    } else if (r() > 0.3) {
+      out.push({ kind: "vase", x: 0.47, w: 0.07, h: 0.18, d: 0, color: r() > 0.5 ? "#e8e2d8" : "#2b2926", v: 0, lean: 0 });
+    }
+    return out;
+  }, [seed]);
+
+  let stackY = 0.0175;
+  return (
+    <group>
+      {items.map((b, i) => {
+        if (b.kind === "vase") {
+          return (
+            <mesh key={i} position={[b.x, 0.0175 + b.h / 2, 0]}>
+              <cylinderGeometry args={[b.w * 0.6, b.w, b.h, 24]} />
+              <meshStandardMaterial color={b.color} roughness={0.6} />
+            </mesh>
+          );
+        }
+        if (b.kind === "flat") {
+          const y = stackY + b.h / 2;
+          stackY += b.h;
+          return <Book key={i} position={[b.x, y, 0.02]} size={[b.w, b.h, b.d]} color={b.color} variant={b.v} flat />;
+        }
+        return (
+          <group key={i} position={[b.x, 0.0175, 0.02]} rotation-z={b.lean}>
+            <Book position={[0, b.h / 2, 0]} size={[b.w, b.h, b.d]} color={b.color} variant={b.v} />
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+function Book({
+  position,
+  size,
+  color,
+  variant,
+  flat,
+}: {
+  position: [number, number, number];
+  size: [number, number, number];
+  color: string;
+  variant: number;
+  flat?: boolean;
+}) {
+  const materials = useMemo(() => {
+    const cover = new THREE.MeshStandardMaterial({ color, roughness: 0.75 });
+    const spine = new THREE.MeshStandardMaterial({ map: makeSpineTexture(color, variant), roughness: 0.7 });
+    // box faces: +x, -x, +y, -y, +z (front = spine), -z
+    return flat
+      ? [pageMaterial, pageMaterial, cover, cover, spine, pageMaterial]
+      : [cover, cover, pageMaterial, pageMaterial, spine, cover];
+  }, [color, variant, flat]);
+  useEffect(() => () => materials.forEach((m) => m !== pageMaterial && m.dispose()), [materials]);
+  return (
+    <mesh position={position} material={materials}>
+      <boxGeometry args={size} />
+    </mesh>
+  );
+}
+
+/** Two boucle lounge chairs facing each other around a small round table. */
+function LoungeSet({ position, seed }: { position: [number, number, number]; seed: number }) {
+  const fabric = seed % 2 ? "#d9cfbf" : "#e9e2d6";
+  return (
+    <group position={position}>
+      <LoungeChair position={[-0.95, 0, 0]} rotationY={Math.PI / 2 - 0.25} fabric={fabric} />
+      <LoungeChair position={[0.95, 0, 0]} rotationY={-Math.PI / 2 + 0.25} fabric={fabric} />
+      {/* round side table */}
+      <mesh position={[0, 0.46, 0]}>
+        <cylinderGeometry args={[0.32, 0.32, 0.04, 40]} />
+        <meshStandardMaterial color="#d8cbb5" roughness={0.35} />
+      </mesh>
+      <mesh position={[0, 0.22, 0]}>
+        <cylinderGeometry args={[0.07, 0.14, 0.44, 24]} />
+        <meshStandardMaterial color="#cbbda5" roughness={0.4} />
+      </mesh>
+      <Book position={[0.04, 0.5, 0.02]} size={[0.22, 0.03, 0.16]} color="#1c1c1c" variant={2} flat />
+      <Book position={[0.06, 0.53, 0.0]} size={[0.2, 0.025, 0.15]} color="#e6dcc6" variant={1} flat />
+      <mesh position={[-0.14, 0.56, -0.04]}>
+        <cylinderGeometry args={[0.035, 0.045, 0.16, 20]} />
+        <meshStandardMaterial color="#2b2926" roughness={0.5} />
+      </mesh>
+    </group>
+  );
+}
+
+function LoungeChair({ position, rotationY, fabric }: { position: [number, number, number]; rotationY: number; fabric: string }) {
+  const wood = "#8a6a4a";
+  return (
+    <group position={position} rotation-y={rotationY}>
+      {/* legs */}
+      {[
+        [-0.3, -0.26],
+        [0.3, -0.26],
+        [-0.3, 0.26],
+        [0.3, 0.26],
+      ].map(([x, z], i) => (
+        <mesh key={i} position={[x, 0.11, z]}>
+          <cylinderGeometry args={[0.018, 0.012, 0.22, 10]} />
+          <meshStandardMaterial color={wood} roughness={0.5} />
+        </mesh>
+      ))}
+      {/* seat */}
+      <RoundedBox args={[0.74, 0.18, 0.7]} radius={0.07} smoothness={4} position={[0, 0.3, 0.02]}>
+        <meshStandardMaterial color={fabric} roughness={1} />
+      </RoundedBox>
+      {/* back (z- is the back of the chair) */}
+      <RoundedBox args={[0.74, 0.5, 0.16]} radius={0.07} smoothness={4} position={[0, 0.58, -0.28]} rotation-x={-0.18}>
+        <meshStandardMaterial color={fabric} roughness={1} />
+      </RoundedBox>
+      {/* arms */}
+      {[-1, 1].map((s) => (
+        <RoundedBox key={s} args={[0.13, 0.24, 0.66]} radius={0.05} smoothness={3} position={[s * 0.36, 0.45, 0]}>
+          <meshStandardMaterial color={fabric} roughness={1} />
+        </RoundedBox>
+      ))}
+      {/* cushion */}
+      <RoundedBox args={[0.56, 0.08, 0.56]} radius={0.04} smoothness={3} position={[0, 0.42, 0.04]}>
+        <meshStandardMaterial color={fabric} roughness={1} />
+      </RoundedBox>
     </group>
   );
 }

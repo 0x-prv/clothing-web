@@ -40,6 +40,18 @@ export const SAMPLE_TEES: Sample[] = [
   { file: "women-studio-cream", name: "Studio Baby Tee — Cream", floor: "women", price: 650, description: `Cropped baby tee with a small chest wordmark.\nCotton with a touch of spandex. Machine wash cold.` },
   { file: "women-graphic-black", name: "Studio Graphic Oversized Tee", floor: "women", price: 1090, description: `Oversized fit with a soft-hand front print.\n${COTTON}` },
   { file: "women-relaxed-lilac", name: "Relaxed Tee — Lilac", floor: "women", price: 690, description: `Easy relaxed fit that drapes nicely. Tuck it or wear it loose.\n${COTTON}` },
+  { file: "men-essential-forest", name: "Essential Tee — Forest", floor: "men", price: 690, description: `Our everyday crew neck in a soft 180 gsm jersey. Regular fit.\n${COTTON}` },
+  { file: "men-essential-burgundy", name: "Essential Tee — Burgundy", floor: "men", price: 690, compareAt: 850, description: `Our everyday crew neck in a soft 180 gsm jersey. Regular fit.\n${COTTON}` },
+  { file: "men-heavyweight-cream", name: "Heavyweight Tee — Cream", floor: "men", price: 890, description: `Thick 240 gsm cotton that holds its shape. Ribbed collar, structured fit.\n${COTTON}` },
+  { file: "men-oversized-black-graphic", name: "Studio Graphic Oversized — Black", floor: "men", price: 1090, description: `Oversized fit with a soft-hand front print that won't crack.\n${COTTON}` },
+  { file: "men-pocket-navy", name: "Pocket Tee — Navy", floor: "men", price: 790, description: `Regular fit with a stitched chest pocket.\n${COTTON}` },
+  { file: "men-studio-heather", name: "Studio Chest Logo Tee — Heather", floor: "men", price: 790, description: `Small chest wordmark on our heather Essential Tee.\nCotton-poly blend. Machine wash cold.` },
+  { file: "women-baby-butter", name: "Baby Tee — Butter", floor: "women", price: 590, description: `Cropped, fitted baby tee in stretchy rib-knit jersey.\nCotton with a touch of spandex. Machine wash cold.` },
+  { file: "women-baby-navy", name: "Baby Tee — Navy", floor: "women", price: 590, description: `Cropped, fitted baby tee in stretchy rib-knit jersey.\nCotton with a touch of spandex. Machine wash cold.` },
+  { file: "women-oversized-sage", name: "Oversized Tee — Sage", floor: "women", price: 990, compareAt: 1190, description: `Our boxy oversized tee — a wardrobe staple.\n${COTTON}` },
+  { file: "women-relaxed-white", name: "Relaxed Tee — White", floor: "women", price: 690, description: `Easy relaxed fit that drapes nicely. Tuck it or wear it loose.\n${COTTON}` },
+  { file: "women-studio-rose", name: "Studio Baby Tee — Dusty Rose", floor: "women", price: 650, description: `Cropped baby tee with a small chest wordmark.\nCotton with a touch of spandex. Machine wash cold.` },
+  { file: "women-graphic-heather", name: "Studio Graphic Oversized — Heather", floor: "women", price: 1090, description: `Oversized fit with a soft-hand front print.\nCotton-poly blend. Machine wash cold.` },
 ];
 
 export function sampleVariants(floor: "men" | "women", seed: number) {
