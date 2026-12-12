@@ -37,7 +37,7 @@ export default async function AdminOrders({ searchParams }: PageProps<"/admin/or
 
   return (
     <>
-      <PageHeader title="Orders" description={`${count ?? 0} orders`} />
+      <PageHeader title="Orders" description="New orders appear here. Click an order to confirm it, ship it and mark it as paid." />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {["", ...ORDER_STATUSES].map((s) => (
@@ -46,7 +46,7 @@ export default async function AdminOrders({ searchParams }: PageProps<"/admin/or
             href={link({ status: s || undefined })}
             className={`rounded-full px-3 py-1 text-xs capitalize ${status === s ? "bg-neutral-900 text-white" : "bg-neutral-100 text-neutral-600 hover:bg-neutral-200"}`}
           >
-            {s || "All"}
+            {s === "pending" ? "New" : s || "All"}
           </Link>
         ))}
         <form className="ml-auto">

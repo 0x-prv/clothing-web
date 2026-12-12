@@ -5,6 +5,7 @@ import { deleteProduct, saveProduct, type FormState } from "@/app/admin/actions"
 import type { Category, Product } from "@/lib/types";
 import { slugify } from "@/lib/format";
 import { btnPrimary, btnSecondary, Card, inputCls, labelCls } from "./ui";
+import { Toggle } from "./fields";
 import { uploadPublicImage } from "./upload";
 
 type VariantRow = { key: string; id?: string; size: string; color: string; stock: number; sku: string };
@@ -99,10 +100,10 @@ export function ProductForm({
       {product && <input type="hidden" name="id" value={product.id} />}
 
       <div className="lg:col-span-2 space-y-6">
-        <Card className="p-5 space-y-4">
+        <Card className="p-6 space-y-5">
           <div>
             <label className={labelCls} htmlFor="name">
-              Name *
+              Product name
             </label>
             <input
               id="name"
@@ -117,10 +118,9 @@ export function ProductForm({
               placeholder="e.g. Linen Relaxed Shirt"
             />
           </div>
-          <div>
-            <label className={labelCls} htmlFor="slug">
-              URL
-            </label>
+          <details className="group">
+            <summary className="cursor-pointer text-xs text-neutral-500 hover:text-neutral-800">Web address (filled in for you)</summary>
+            <div className="mt-2">
             <div className="flex items-center rounded-md border border-neutral-300 focus-within:border-neutral-900">
               <span className="pl-3 text-sm text-neutral-400">/product/</span>
               <input
@@ -135,10 +135,12 @@ export function ProductForm({
               />
             </div>
           </div>
+          </details>
           <div>
             <label className={labelCls} htmlFor="description">
               Description
             </label>
+            <p className="-mt-1 mb-2 text-xs text-neutral-500">Fabric, fit, care, and measurements. Customers read this before buying.</p>
             <textarea
               id="description"
               name="description"
@@ -150,10 +152,14 @@ export function ProductForm({
           </div>
         </Card>
 
-        <Card className="p-5">
+        <Card className="p-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-medium">Photos</h2>
-            <span className="text-xs text-neutral-500">First photo is the cover · up to 12</span>
+            <div>
+              <h2 className="text-sm font-semibold">Photos</h2>
+              <p className="mt-0.5 text-xs text-neutral-500">
+                Up to 12. The first photo is the main one (use the arrows to reorder). A PNG with no background looks best in the 3D shop.
+              </p>
+            </div>
           </div>
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
             {images.map((src, i) => (
@@ -206,11 +212,14 @@ export function ProductForm({
           {uploadError && <p className="mt-3 text-sm text-rose-600">{uploadError}</p>}
         </Card>
 
-        <Card className="p-5">
+        <Card className="p-6">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            <h2 className="text-sm font-medium">Sizes, colors & stock</h2>
-            <button type="button" onClick={addQuickSizes} className="text-xs text-neutral-600 underline hover:text-neutral-900">
-              Add XS–XXL
+            <div>
+              <h2 className="text-sm font-semibold">Sizes & stock</h2>
+              <p className="mt-0.5 text-xs text-neutral-500">One row per size. Stock is how many pieces you have. Color is optional.</p>
+            </div>
+            <button type="button" onClick={addQuickSizes} className={btnSecondary}>
+              + Add sizes XS to XXL
             </button>
           </div>
           <div className="space-y-2">
@@ -277,27 +286,25 @@ export function ProductForm({
       </div>
 
       <div className="space-y-6">
-        <Card className="p-5 space-y-4">
-          <label className="flex items-center justify-between text-sm">
-            Visible in store
-            <input type="checkbox" name="is_active" defaultChecked={product?.is_active ?? true} className="h-4 w-4 accent-neutral-900" />
-          </label>
-          <label className="flex items-center justify-between text-sm">
-            Featured on home page
-            <input type="checkbox" name="is_featured" defaultChecked={product?.is_featured ?? false} className="h-4 w-4 accent-neutral-900" />
-          </label>
+        <Card className="p-6 space-y-5">
+          <Toggle
+            name="is_active"
+            label="Show in store"
+            defaultChecked={product?.is_active ?? true}
+            help="Turn off to hide this product without deleting it."
+          />
         </Card>
 
-        <Card className="p-5 space-y-4">
+        <Card className="p-6 space-y-5">
           <div>
             <label className={labelCls} htmlFor="price">
-              Price (₱) *
+              Price (₱)
             </label>
             <input id="price" name="price" type="number" min={0} step="0.01" required defaultValue={product?.price ?? ""} className={inputCls} />
           </div>
           <div>
             <label className={labelCls} htmlFor="compare_at_price">
-              Compare-at price (shows as sale)
+              Original price (optional)
             </label>
             <input
               id="compare_at_price"
@@ -308,11 +315,13 @@ export function ProductForm({
               defaultValue={product?.compare_at_price ?? ""}
               className={inputCls}
             />
+            <p className="mt-1.5 text-xs text-neutral-500">Fill this in to show the item on sale, with the old price crossed out.</p>
           </div>
           <div>
             <label className={labelCls} htmlFor="category_id">
               Category
             </label>
+            <p className="-mt-1 mb-2 text-xs text-neutral-500">Decides which floor of the 3D shop it hangs on.</p>
             <select id="category_id" name="category_id" defaultValue={product?.category_id ?? ""} className={inputCls}>
               <option value="">Uncategorized</option>
               {categories.map((c) => (
@@ -324,8 +333,8 @@ export function ProductForm({
           </div>
         </Card>
 
-        {state?.error && <p className="rounded-md bg-rose-50 px-4 py-3 text-sm text-rose-700">{state.error}</p>}
-        {state?.ok && <p className="rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{state.message}</p>}
+        {state?.error && <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{state.error}</p>}
+        {state?.ok && <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{state.message}</p>}
 
         <button type="submit" disabled={pending || uploading > 0} className={`${btnPrimary} w-full`}>
           {pending ? "Saving…" : uploading > 0 ? "Uploading photos…" : product ? "Save changes" : "Create product"}

@@ -5,7 +5,7 @@ import { getSettings, STORE_ID } from "@/lib/data";
 import { formatDate, formatMoney, PAYMENT_LABELS } from "@/lib/format";
 import type { Order } from "@/lib/types";
 import { Card, StatusBadge } from "@/components/admin/ui";
-import { OrderStatusForm } from "@/components/admin/order-status-form";
+import { OrderProgress, PaymentActions } from "@/components/admin/order-actions";
 import { ProductImage } from "@/components/store/product-card";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -35,19 +35,21 @@ export default async function AdminOrderDetail({ params }: PageProps<"/admin/ord
 
   return (
     <>
-      <Link href="/admin/orders" className="text-xs text-neutral-500 hover:text-neutral-900">
-        ← Orders
+      <Link href="/admin/orders" className="mb-3 inline-flex text-sm text-neutral-500 hover:text-neutral-900">
+        ← All orders
       </Link>
-      <div className="mt-2 mb-8 flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{order.order_number}</h1>
+      <div className="mb-8 flex flex-wrap items-center gap-3">
+        <h1 className="text-[28px] font-semibold tracking-tight">{order.customer_name}</h1>
         <StatusBadge status={order.status} />
-        <span className="text-sm text-neutral-500">{formatDate(order.created_at)}</span>
+        <span className="text-sm text-neutral-500">
+          {order.order_number} · {formatDate(order.created_at)}
+        </span>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 space-y-6 lg:order-1">
           <Card>
-            <h2 className="px-5 py-4 border-b border-neutral-200 text-sm font-medium">Items</h2>
+            <h2 className="px-6 py-4 border-b border-neutral-100 text-sm font-semibold">What they ordered</h2>
             <ul className="divide-y divide-neutral-100">
               {(order.order_items ?? []).map((item) => (
                 <li key={item.id} className="flex items-center gap-4 px-5 py-3 text-sm">
@@ -86,7 +88,7 @@ export default async function AdminOrderDetail({ params }: PageProps<"/admin/ord
           </Card>
 
           <Card className="p-5">
-            <h2 className="text-sm font-medium mb-3">Payment</h2>
+            <h2 className="text-sm font-semibold mb-3">Proof of payment</h2>
             <div className="grid sm:grid-cols-2 gap-4 text-sm">
               <div className="space-y-1">
                 <p>
@@ -115,13 +117,23 @@ export default async function AdminOrderDetail({ params }: PageProps<"/admin/ord
         </div>
 
         <div className="space-y-6">
-          <Card className="p-5">
-            <h2 className="text-sm font-medium mb-4">Update order</h2>
-            <OrderStatusForm id={order.id} status={order.status} paymentStatus={order.payment_status} />
+          <Card className="p-6">
+            <h2 className="mb-5 text-sm font-semibold">Order progress</h2>
+            <OrderProgress id={order.id} status={order.status} />
+          </Card>
+
+          <Card className="p-6">
+            <h2 className="mb-1 text-sm font-semibold">Payment · {PAYMENT_LABELS[order.payment_method]}</h2>
+            <p className="mb-4 text-xs text-neutral-500">
+              {order.payment_method === "cod"
+                ? "The customer pays the rider when the parcel arrives."
+                : "Check the screenshot below against your e-wallet before marking it as paid."}
+            </p>
+            <PaymentActions id={order.id} method={order.payment_method} status={order.payment_status} />
           </Card>
 
           <Card className="p-5 text-sm space-y-1">
-            <h2 className="font-medium mb-2">Customer</h2>
+            <h2 className="font-semibold mb-2">Customer</h2>
             <p>{order.customer_name}</p>
             <p>
               <a href={`mailto:${order.email}`} className="text-neutral-600 hover:underline">
@@ -137,7 +149,7 @@ export default async function AdminOrderDetail({ params }: PageProps<"/admin/ord
           </Card>
 
           <Card className="p-5 text-sm space-y-1">
-            <h2 className="font-medium mb-2">Ship to</h2>
+            <h2 className="font-semibold mb-2">Deliver to</h2>
             <p>{order.address_line}</p>
             <p>
               {order.city}, {order.province} {order.postal_code}

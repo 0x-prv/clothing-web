@@ -33,6 +33,18 @@ export type StoreSettings = {
   floor2_label: string | null;
   floor2_category_id: string | null;
   sign_text: string | null;
+  home_benefits_enabled: boolean;
+  home_benefit_extra: string | null;
+  home_new_enabled: boolean;
+  home_floors_enabled: boolean;
+  floor1_image_url: string | null;
+  floor2_image_url: string | null;
+  home_lookbook_enabled: boolean;
+  lookbook_image_url: string | null;
+  lookbook_title: string | null;
+  lookbook_text: string | null;
+  lookbook_button: string | null;
+  lookbook_link: string | null;
 };
 
 export type Category = {

@@ -14,11 +14,12 @@ export function NewCategory() {
 
   return (
     <form ref={formRef} action={action} className="flex flex-wrap items-start gap-2">
-      <input name="name" required placeholder="New category name" className={`${inputCls} flex-1 min-w-48`} />
-      <input name="sort_order" type="number" placeholder="Order" className={`${inputCls} w-24`} />
+      <input name="name" required placeholder="New category, e.g. Men" className={`${inputCls} flex-1 min-w-48`} aria-label="Category name" />
+      <input name="sort_order" type="number" placeholder="Position" className={`${inputCls} w-28`} aria-label="Position (1 shows first)" />
       <button type="submit" disabled={pending} className={btnPrimary}>
-        {pending ? "Adding…" : "Add"}
+        {pending ? "Adding…" : "Add category"}
       </button>
+      <p className="w-full text-xs text-neutral-500">Position decides the order in the menu: 1 shows first.</p>
       {state?.error && <p className="w-full text-sm text-rose-600">{state.error}</p>}
     </form>
   );
@@ -31,7 +32,7 @@ export function CategoryRow({ category }: { category: Category }) {
       <form action={action} className="flex flex-wrap items-center gap-2">
         <input type="hidden" name="id" value={category.id} />
         <input name="name" defaultValue={category.name} required className={`${inputCls} flex-1 min-w-40`} aria-label="Name" />
-        <input name="slug" defaultValue={category.slug} className={`${inputCls} w-40`} aria-label="Slug" />
+        <input type="hidden" name="slug" defaultValue={category.slug} />
         <input
           name="sort_order"
           type="number"

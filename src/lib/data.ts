@@ -46,6 +46,18 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   floor2_label: "Women",
   floor2_category_id: null,
   sign_text: null,
+  home_benefits_enabled: true,
+  home_benefit_extra: "Easy exchanges within 7 days",
+  home_new_enabled: true,
+  home_floors_enabled: true,
+  floor1_image_url: null,
+  floor2_image_url: null,
+  home_lookbook_enabled: false,
+  lookbook_image_url: null,
+  lookbook_title: "The Linen Edit",
+  lookbook_text: "Light, breathable pieces made for warm days.",
+  lookbook_button: "Shop the edit",
+  lookbook_link: "/shop",
 };
 
 const PRODUCT_SELECT =

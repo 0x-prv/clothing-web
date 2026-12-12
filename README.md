@@ -6,7 +6,12 @@ A minimalist e-commerce site for clothing brands, built to be deployed once per 
 - **Storefront:** home, shop with category filter, search and sort, product page with sizes and colors, bag, and checkout
 - **Checkout:** Cash on Delivery, or GCash/Maya with a QR code and an uploaded payment screenshot. Prices and stock are re-checked on the server, and stock is reserved in one database transaction.
 - **Customer accounts:** sign up, log in, order history, and saved contact details. Guest checkout also works.
-- **Admin dashboard (`/admin`):** overview (sales, pending orders, low stock), products (photos, sizes/colors/stock, price, sale price, visible/featured), categories, orders (view proof of payment, update status; cancelling restocks), **store settings** (name, logo, hero, contact, socials, shipping fee, free-shipping minimum, payment methods), and team (add or remove admins)
+- **Admin dashboard (`/admin`)**, made for non-technical shop owners:
+  - **Dashboard:** "Get your store ready" checklist, quick actions, sales and stock at a glance
+  - **Orders:** progress steps with one-click *Confirm → Mark as shipped → Mark as delivered* and *Mark as paid*; proof-of-payment screenshots; cancelling restocks
+  - **Products** (photos, sizes and stock, sale price, show or hide) and **Categories**
+  - **Homepage:** 3D shop floors, sign marquee, trust strip, new arrivals, shop by floor, lookbook banner
+  - **Store info**, **Payments & shipping** (COD, GCash, Maya), and **Team**
 
 Stack: **Next.js 16** (App Router, Cache Components) · **Supabase** (Postgres, Auth, Storage) · Tailwind CSS 4.
 
@@ -56,7 +61,7 @@ In **Admin → Store settings**, set the store name, logo, hero text and image, 
 Photos with a **transparent background (PNG)** look best on the racks, like real clothes on hangers. Photos with a background show up as hanging cards. If no floors are set, the shop shows one floor with the newest products. Turning the 3D shop off brings back the regular image hero.
 
 ### Updating an existing deploy
-Run any new files in `supabase/migrations/` in the SQL Editor, in order: `002_shop_floors.sql` (3D shop floors), `003_sign_marquee.sql` (sign marquee text).
+Run any new files in `supabase/migrations/` in the SQL Editor, in order: `002_shop_floors.sql` (3D shop floors), `003_sign_marquee.sql` (sign marquee text), `004_home_sections.sql` (homepage sections).
 
 ---
 

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { getSettings, STORE_ID } from "@/lib/data";
 import { formatMoney } from "@/lib/format";
+import { Plus } from "lucide-react";
 import { Card, PageHeader } from "@/components/admin/ui";
 import { toggleProduct } from "../actions";
 import { ProductImage } from "@/components/store/product-card";
@@ -35,8 +36,8 @@ export default async function AdminProducts({ searchParams }: PageProps<"/admin/
     <>
       <PageHeader
         title="Products"
-        description="Add, edit and hide the clothes you sell."
-        action={{ href: "/admin/products/new", label: "+ Add product" }}
+        description="Everything you sell. Click a product to change its photos, price or stock."
+        action={{ href: "/admin/products/new", label: "Add product", icon: Plus }}
       />
 
       <form className="mb-4 max-w-sm">
@@ -44,7 +45,7 @@ export default async function AdminProducts({ searchParams }: PageProps<"/admin/
           name="q"
           defaultValue={search}
           placeholder="Search products…"
-          className="w-full rounded-md border border-neutral-300 px-3 py-2 text-sm"
+          className="w-full rounded-xl border border-neutral-200 bg-white px-3.5 py-2.5 text-sm"
         />
       </form>
 
@@ -52,11 +53,10 @@ export default async function AdminProducts({ searchParams }: PageProps<"/admin/
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-neutral-500 border-b border-neutral-200">
             <tr>
-              <th className="px-4 py-3 font-medium">Product</th>
-              <th className="px-4 py-3 font-medium">Price</th>
-              <th className="px-4 py-3 font-medium">Stock</th>
-              <th className="px-4 py-3 font-medium">Visible</th>
-              <th className="px-4 py-3 font-medium">Featured</th>
+              <th className="px-5 py-3 font-medium">Product</th>
+              <th className="px-5 py-3 font-medium">Price</th>
+              <th className="px-5 py-3 font-medium">Stock</th>
+              <th className="px-5 py-3 font-medium">Shown in store</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-neutral-100">
@@ -64,7 +64,7 @@ export default async function AdminProducts({ searchParams }: PageProps<"/admin/
               const stock = p.variants.reduce((n, v) => n + v.stock, 0);
               return (
                 <tr key={p.id} className="hover:bg-neutral-50">
-                  <td className="px-4 py-3">
+                  <td className="px-5 py-3.5">
                     <Link href={`/admin/products/${p.id}`} className="flex items-center gap-3">
                       <ProductImage src={p.images[0]} alt="" className="h-12 w-10 rounded shrink-0 text-[0px]" />
                       <span>
@@ -73,13 +73,10 @@ export default async function AdminProducts({ searchParams }: PageProps<"/admin/
                       </span>
                     </Link>
                   </td>
-                  <td className="px-4 py-3 tabular-nums">{formatMoney(p.price, settings.currency)}</td>
+                  <td className="px-5 py-3.5 tabular-nums">{formatMoney(p.price, settings.currency)}</td>
                   <td className={`px-4 py-3 tabular-nums ${stock === 0 ? "text-rose-600" : ""}`}>{stock}</td>
-                  <td className="px-4 py-3">
+                  <td className="px-5 py-3.5">
                     <Toggle id={p.id} field="is_active" value={p.is_active} />
-                  </td>
-                  <td className="px-4 py-3">
-                    <Toggle id={p.id} field="is_featured" value={p.is_featured} />
                   </td>
                 </tr>
               );

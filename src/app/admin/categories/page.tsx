@@ -16,7 +16,7 @@ export default async function AdminCategories() {
 
   return (
     <>
-      <PageHeader title="Categories" description="Group your products (e.g. Tops, Bottoms, Dresses). Lower order shows first." />
+      <PageHeader title="Categories" description="Groups for your products, like Men and Women. Your 3D shop floors and the shop menu use these." />
       <Card className="p-5 mb-6">
         <NewCategory />
       </Card>

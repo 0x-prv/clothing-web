@@ -173,77 +173,110 @@ export async function deleteCategory(fd: FormData) {
 
 // ------------------------------------------------------------------ orders
 
-export async function updateOrder(_prev: FormState, fd: FormData): Promise<FormState> {
+// ------------------------------------------------------------- quick order actions
+
+/** One-click status change from the order page ("Mark as shipped", "Mark as paid", …). */
+export async function setOrderField(fd: FormData) {
   const { supabase } = await requireAdmin();
   const id = str(fd, "id", 40);
-  const status = str(fd, "status", 20);
-  const paymentStatus = str(fd, "payment_status", 20);
-  if (!(ORDER_STATUSES as readonly string[]).includes(status)) return { error: "Invalid status." };
-  if (!(PAYMENT_STATUSES as readonly string[]).includes(paymentStatus)) return { error: "Invalid payment status." };
-
-  const { error } = await supabase
-    .from("orders")
-    .update({ status, payment_status: paymentStatus })
-    .eq("id", id)
-    .eq("store_id", STORE_ID);
-  if (error) return { error: error.message };
+  const field = str(fd, "field", 20);
+  const value = str(fd, "value", 20);
+  const allowed =
+    (field === "status" && (ORDER_STATUSES as readonly string[]).includes(value)) ||
+    (field === "payment_status" && (PAYMENT_STATUSES as readonly string[]).includes(value));
+  if (!id || !allowed) return;
+  await supabase.from("orders").update({ [field]: value }).eq("id", id).eq("store_id", STORE_ID);
   updateTag(TAGS.catalog); // cancelling restocks
-  return { ok: true, message: "Order updated." };
 }
 
 // ---------------------------------------------------------------- settings
+// Each settings page saves only its own fields, so pages never overwrite each other.
 
-export async function saveSettings(_prev: FormState, fd: FormData): Promise<FormState> {
+const url = (fd: FormData, key: string) => {
+  const v = str(fd, key, 500);
+  return v && isHttpUrl(v) ? v : null;
+};
+
+async function updateSettings(row: Record<string, unknown>): Promise<FormState> {
   const { supabase } = await requireAdmin();
-  const url = (key: string) => {
-    const v = str(fd, key, 500);
-    return v && isHttpUrl(v) ? v : null;
-  };
-  const shippingFee = num(fd, "shipping_fee");
-  const freeMin = num(fd, "free_shipping_min");
-  if (shippingFee === null || Number.isNaN(shippingFee)) return { error: "Enter a valid shipping fee." };
-  if (Number.isNaN(freeMin)) return { error: "Free shipping minimum must be a number." };
+  const { error } = await supabase.from("store_settings").update(row).eq("store_id", STORE_ID);
+  if (error) {
+    return {
+      error: error.message.includes("column")
+        ? "Your database needs an update. Run the newest file in supabase/migrations in the Supabase SQL Editor."
+        : error.message,
+    };
+  }
+  updateTag(TAGS.settings);
+  return { ok: true, message: "Saved. Your store is updated." };
+}
 
-  const row = {
+export async function saveStoreInfo(_prev: FormState, fd: FormData): Promise<FormState> {
+  return updateSettings({
     store_name: str(fd, "store_name", 80) || "My Store",
     tagline: optStr(fd, "tagline", 160),
+    logo_url: url(fd, "logo_url"),
     announcement: optStr(fd, "announcement", 160),
-    hero_title: optStr(fd, "hero_title", 120),
-    hero_subtitle: optStr(fd, "hero_subtitle", 300),
-    logo_url: url("logo_url"),
-    hero_image_url: url("hero_image_url"),
     contact_email: optStr(fd, "contact_email", 160),
     contact_phone: optStr(fd, "contact_phone", 40),
     address: optStr(fd, "address", 300),
-    facebook_url: url("facebook_url"),
-    instagram_url: url("instagram_url"),
-    tiktok_url: url("tiktok_url"),
+    facebook_url: url(fd, "facebook_url"),
+    instagram_url: url(fd, "instagram_url"),
+    tiktok_url: url(fd, "tiktok_url"),
+  });
+}
+
+export async function saveHomepage(_prev: FormState, fd: FormData): Promise<FormState> {
+  const link = str(fd, "lookbook_link", 200);
+  return updateSettings({
+    sign_text: optStr(fd, "sign_text", 300),
+    floor1_label: optStr(fd, "floor1_label", 30),
+    floor1_category_id: str(fd, "floor1_category_id", 40) || null,
+    floor2_label: optStr(fd, "floor2_label", 30),
+    floor2_category_id: str(fd, "floor2_category_id", 40) || null,
+    home_benefits_enabled: bool(fd, "home_benefits_enabled"),
+    home_benefit_extra: optStr(fd, "home_benefit_extra", 80),
+    home_new_enabled: bool(fd, "home_new_enabled"),
+    home_floors_enabled: bool(fd, "home_floors_enabled"),
+    floor1_image_url: url(fd, "floor1_image_url"),
+    floor2_image_url: url(fd, "floor2_image_url"),
+    home_lookbook_enabled: bool(fd, "home_lookbook_enabled"),
+    lookbook_image_url: url(fd, "lookbook_image_url"),
+    lookbook_title: optStr(fd, "lookbook_title", 80),
+    lookbook_text: optStr(fd, "lookbook_text", 300),
+    lookbook_button: optStr(fd, "lookbook_button", 40),
+    lookbook_link: link.startsWith("/") ? link : "/shop",
+  });
+}
+
+export async function savePayments(_prev: FormState, fd: FormData): Promise<FormState> {
+  const shippingFee = num(fd, "shipping_fee");
+  const freeMin = num(fd, "free_shipping_min");
+  if (shippingFee === null || Number.isNaN(shippingFee)) return { error: "Enter a valid shipping fee (numbers only)." };
+  if (Number.isNaN(freeMin)) return { error: "Free shipping amount must be a number." };
+  const row = {
     shipping_fee: shippingFee,
     free_shipping_min: freeMin,
     cod_enabled: bool(fd, "cod_enabled"),
     gcash_enabled: bool(fd, "gcash_enabled"),
     gcash_name: optStr(fd, "gcash_name", 80),
     gcash_number: optStr(fd, "gcash_number", 30),
-    gcash_qr_url: url("gcash_qr_url"),
+    gcash_qr_url: url(fd, "gcash_qr_url"),
     maya_enabled: bool(fd, "maya_enabled"),
     maya_name: optStr(fd, "maya_name", 80),
     maya_number: optStr(fd, "maya_number", 30),
-    maya_qr_url: url("maya_qr_url"),
-    shop3d_enabled: bool(fd, "shop3d_enabled"),
-    floor1_label: optStr(fd, "floor1_label", 30),
-    floor1_category_id: str(fd, "floor1_category_id", 40) || null,
-    floor2_label: optStr(fd, "floor2_label", 30),
-    floor2_category_id: str(fd, "floor2_category_id", 40) || null,
-    sign_text: optStr(fd, "sign_text", 300),
+    maya_qr_url: url(fd, "maya_qr_url"),
   };
   if (!row.cod_enabled && !row.gcash_enabled && !row.maya_enabled) {
-    return { error: "Turn on at least one payment method." };
+    return { error: "Turn on at least one way to pay, or customers can't check out." };
   }
-
-  const { error } = await supabase.from("store_settings").update(row).eq("store_id", STORE_ID);
-  if (error) return { error: error.message };
-  updateTag(TAGS.settings);
-  return { ok: true, message: "Settings saved." };
+  if (row.gcash_enabled && !row.gcash_number && !row.gcash_qr_url) {
+    return { error: "Add your GCash number or QR code so customers know where to send payment." };
+  }
+  if (row.maya_enabled && !row.maya_number && !row.maya_qr_url) {
+    return { error: "Add your Maya number or QR code so customers know where to send payment." };
+  }
+  return updateSettings(row);
 }
 
 // ------------------------------------------------------------------- team
