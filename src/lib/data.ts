@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   floor1_category_id: null,
   floor2_label: "Women",
   floor2_category_id: null,
+  sign_text: null,
 };
 
 const PRODUCT_SELECT =

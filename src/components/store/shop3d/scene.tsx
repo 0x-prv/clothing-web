@@ -5,7 +5,7 @@ import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
 import type { ShopFloor, ShopItem } from "@/lib/data";
-import { makeGarmentTexture, makeTextTexture, makeTileTexture, makeWoodTexture } from "./textures";
+import { makeGarmentTexture, makeMarqueeTexture, makeTextTexture, makeTileTexture, makeWoodTexture } from "./textures";
 import {
   BACK_Z,
   CEIL_H,
@@ -68,6 +68,8 @@ type SceneProps = {
   floors: ShopFloor[];
   /** shop width in metres (chosen by the hero so the storefront fills the screen) */
   width: number;
+  /** text scrolling across the sign above the shop */
+  signText: string;
   storeName: string;
   rig: React.RefObject<Rig>;
   active: boolean;
@@ -81,6 +83,7 @@ type SceneProps = {
 function ShopCanvasInner({
   floors,
   width,
+  signText,
   storeName,
   rig,
   active,
@@ -105,6 +108,7 @@ function ShopCanvasInner({
       <Shop
         floors={floors}
         width={width}
+        signText={signText}
         storeName={storeName}
         rig={rig}
         reducedMotion={reducedMotion}
@@ -217,7 +221,7 @@ function CameraRig({
 function Shop({
   floors,
   width,
-  storeName,
+  signText,
   rig,
   reducedMotion,
   onHover,
@@ -295,29 +299,44 @@ function Shop({
         </mesh>
       ))}
 
-      <StoreSign name={storeName} width={W} y={topY} />
+      <StoreSign text={signText} width={W} y={topY} />
     </IntroCtx.Provider>
   );
 }
 
-function StoreSign({ name, width, y }: { name: string; width: number; y: number }) {
+/** Black fascia above the shop with a scrolling LED-style marquee (text set in the admin). */
+function StoreSign({ text, width, y }: { text: string; width: number; y: number }) {
   const { led, power } = useIntro();
-  const tex = useFontTexture(name, { size: 160, color: "#f5efe4" });
-  const text = useRef<THREE.MeshBasicMaterial>(null);
-  useFrame(() => {
-    if (text.current) text.current.color.setScalar(0.15 + 0.85 * Math.min(1, power.current * 1.6));
+  const marquee = useMarqueeTexture(text);
+  const mat = useRef<THREE.MeshBasicMaterial>(null);
+  const textH = 0.42;
+  const panelW = width - 0.2;
+  const tileW = marquee ? textH * marquee.aspect : 1;
+
+  // scroll through the material (R3F idiom: mutate three objects from the frame loop)
+  useFrame((_, dt) => {
+    const m = mat.current;
+    if (!m?.map) return;
+    m.map.repeat.set(panelW / tileW, 1);
+    m.map.offset.x += (dt * 0.9) / tileW; // ~0.9 m/s, right to left
+    m.color.setScalar(0.15 + 0.85 * Math.min(1, power.current * 1.6));
   });
-  const h = 0.62;
+
   return (
     <group position={[0, y + 0.55, 0.12]}>
       <mesh>
         <boxGeometry args={[width + 0.8, 1.1, 0.4]} />
         <meshStandardMaterial color={COLORS.frame} roughness={0.45} />
       </mesh>
-      {tex && (
-        <mesh position={[0, 0, 0.21]}>
-          <planeGeometry args={[h * tex.aspect, h]} />
-          <meshBasicMaterial ref={text} map={tex.texture} transparent toneMapped={false} />
+      {/* recessed dark panel the text runs across */}
+      <mesh position={[0, 0, 0.202]}>
+        <planeGeometry args={[panelW, 0.72]} />
+        <meshBasicMaterial color="#0a0908" />
+      </mesh>
+      {marquee && (
+        <mesh position={[0, 0, 0.205]}>
+          <planeGeometry args={[panelW, textH]} />
+          <meshBasicMaterial ref={mat} map={marquee.texture} transparent toneMapped={false} />
         </mesh>
       )}
       <mesh position={[0, -0.56, 0.12]} rotation-x={Math.PI / 2} material={led}>
@@ -325,6 +344,27 @@ function StoreSign({ name, width, y }: { name: string; width: number; y: number 
       </mesh>
     </group>
   );
+}
+
+function useMarqueeTexture(text: string) {
+  const [tex, setTex] = useState<ReturnType<typeof makeMarqueeTexture> | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    let made: ReturnType<typeof makeMarqueeTexture> | null = null;
+    document.fonts
+      .load('500 96px "Inter Variable"')
+      .catch(() => undefined)
+      .then(() => {
+        if (cancelled) return;
+        made = makeMarqueeTexture(text || " ");
+        setTex(made);
+      });
+    return () => {
+      cancelled = true;
+      made?.texture.dispose();
+    };
+  }, [text]);
+  return tex;
 }
 
 // ---------------------------------------------------------------- storey

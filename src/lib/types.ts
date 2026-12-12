@@ -32,6 +32,7 @@ export type StoreSettings = {
   floor1_category_id: string | null;
   floor2_label: string | null;
   floor2_category_id: string | null;
+  sign_text: string | null;
 };
 
 export type Category = {

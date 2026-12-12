@@ -51,12 +51,12 @@ In **Admin → Store settings**, set the store name, logo, hero text and image, 
 ### 5. Set up the 3D shop
 1. In **Admin → Categories**, create the categories for the floors (e.g. `Men`, `Women`).
 2. Add products to those categories.
-3. In **Admin → Store settings → 3D shop**, choose the category and name for Floor 1 and Floor 2.
+3. In **Admin → Store settings → 3D shop**, choose the category and name for Floor 1 and Floor 2, and type the **sign marquee** text that scrolls across the black sign (e.g. promos).
 
 Photos with a **transparent background (PNG)** look best on the racks, like real clothes on hangers. Photos with a background show up as hanging cards. If no floors are set, the shop shows one floor with the newest products. Turning the 3D shop off brings back the regular image hero.
 
 ### Updating an existing deploy
-Run any new files in `supabase/migrations/` in the SQL Editor, e.g. `002_shop_floors.sql` (adds the 3D shop floor settings).
+Run any new files in `supabase/migrations/` in the SQL Editor, in order: `002_shop_floors.sql` (3D shop floors), `003_sign_marquee.sql` (sign marquee text).
 
 ---
 

@@ -19,6 +19,7 @@ export default async function HomePage() {
       <Shop3DHero
         floors={floors}
         storeName={s.store_name}
+        signText={s.sign_text?.trim() || [s.store_name, s.tagline].filter(Boolean).join("  •  ")}
         currency={s.currency}
         topOffset={64 + (s.announcement ? 32 : 0)}
       />

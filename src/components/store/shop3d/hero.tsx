@@ -36,11 +36,14 @@ const noop = () => () => {};
 export function Shop3DHero({
   floors,
   storeName,
+  signText,
   currency,
   topOffset,
 }: {
   floors: ShopFloor[];
   storeName: string;
+  /** text scrolling across the shop sign */
+  signText: string;
   currency: string;
   /** Best guess of the header height (used until the real one is measured) */
   topOffset: number;
@@ -262,6 +265,7 @@ export function Shop3DHero({
           <ShopCanvas
             floors={floors}
             width={width}
+            signText={signText}
             storeName={storeName}
             rig={rig}
             active={visible}

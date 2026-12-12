@@ -162,6 +162,9 @@ alter table public.store_settings
   add column if not exists floor2_label        text default 'Women',
   add column if not exists floor2_category_id  uuid references public.categories(id) on delete set null;
 
+alter table public.store_settings
+  add column if not exists sign_text text default 'New arrivals every week  •  Free shipping over ₱2,500  •  Shop Men on 1F  •  Shop Women on 2F';
+
 -- ---------------------------------------------------------------------
 --  ORDERS
 -- ---------------------------------------------------------------------

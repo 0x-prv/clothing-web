@@ -234,6 +234,7 @@ export async function saveSettings(_prev: FormState, fd: FormData): Promise<Form
     floor1_category_id: str(fd, "floor1_category_id", 40) || null,
     floor2_label: optStr(fd, "floor2_label", 30),
     floor2_category_id: str(fd, "floor2_category_id", 40) || null,
+    sign_text: optStr(fd, "sign_text", 300),
   };
   if (!row.cod_enabled && !row.gcash_enabled && !row.maya_enabled) {
     return { error: "Turn on at least one payment method." };

@@ -37,6 +37,15 @@ export function SettingsForm({
 
       <Section title="3D shop (home page hero)">
         <Check name="shop3d_enabled" label="Show the 3D shop on the home page" defaultChecked={s.shop3d_enabled} />
+        <div>
+          <Text
+            name="sign_text"
+            label="Sign marquee — text that scrolls across the black sign on the shop"
+            defaultValue={s.sign_text}
+            placeholder="New arrivals every week  •  20% off all dresses  •  Free shipping over ₱2,500"
+          />
+          <p className="mt-1 text-xs text-neutral-500">Separate messages with “ • ”. Leave empty to show the store name and tagline.</p>
+        </div>
         <p className="text-xs text-neutral-500">
           Each floor shows the products of one category. Until a floor has products, the shop shows sample clothes. Tip: photos
           with a transparent background (PNG) look best on the racks.

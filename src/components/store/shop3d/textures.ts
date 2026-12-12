@@ -292,3 +292,36 @@ export function makeGarmentTexture(kind: string = "tee", color = "#d8cfc0") {
   textureCache.set(key, t);
   return t;
 }
+
+/**
+ * One tile of the scrolling sign: the message plus a gap, drawn once and repeated
+ * (texture wrapS = Repeat) so the scroll loops seamlessly.
+ */
+export function makeMarqueeTexture(text: string) {
+  const size = 96;
+  const font = `500 ${size}px "Inter Variable", system-ui, sans-serif`;
+  const label = `${text.trim().toUpperCase()}     •     `;
+  const c = document.createElement("canvas");
+  const g = c.getContext("2d")!;
+  g.font = font;
+  const spacing = size * 0.22;
+  const width = Math.ceil(g.measureText(label).width + spacing * label.length);
+  c.width = Math.min(8192, Math.max(256, width));
+  c.height = Math.ceil(size * 1.6);
+  g.font = font;
+  if ("letterSpacing" in g) (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${spacing}px`;
+  g.textBaseline = "middle";
+  // soft warm glow, then crisp text on top (LED-sign look)
+  g.shadowColor = "rgba(255, 214, 160, 0.55)";
+  g.shadowBlur = size * 0.35;
+  g.fillStyle = "#fff4e2";
+  g.fillText(label, 0, c.height / 2);
+  g.shadowBlur = 0;
+  g.fillText(label, 0, c.height / 2);
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return { texture: t, aspect: c.width / c.height };
+}
