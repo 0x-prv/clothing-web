@@ -581,8 +581,14 @@ function RoundRack({ position }: { position: [number, number, number] }) {
 // --------------------------------------------------------------- garment
 const FABRICS = ["#d8cfc0", "#2d2d2d", "#8a7f6e", "#c9b8a3", "#55606b", "#ebe6dc", "#6f5a48", "#9aa39a", "#3f4a3c", "#a3473a"];
 
+type PhotoTex = { tex: THREE.Texture; aspect: number; cutout: boolean };
+
+/**
+ * Loads a product photo. If it has a transparent background, the empty rows above and
+ * below the garment are cropped away (UV repeat/offset) so the collar sits on the hanger.
+ */
 function useProductTexture(url: string | null) {
-  const [tex, setTex] = useState<THREE.Texture | null>(null);
+  const [photo, setPhoto] = useState<PhotoTex | null>(null);
   useEffect(() => {
     if (!url) return;
     let cancelled = false;
@@ -595,8 +601,50 @@ function useProductTexture(url: string | null) {
         t.colorSpace = THREE.SRGBColorSpace;
         t.anisotropy = 4;
         loaded = t;
-        if (cancelled) t.dispose();
-        else setTex(t);
+        if (cancelled) {
+          t.dispose();
+          return;
+        }
+        const img = t.image as HTMLImageElement;
+        let aspect = img.height / img.width;
+        let cutout = false;
+        try {
+          // read alpha on a small copy to find the garment's top and bottom
+          const sw = 64;
+          const shh = Math.max(1, Math.round((sw * img.height) / img.width));
+          const c = document.createElement("canvas");
+          c.width = sw;
+          c.height = shh;
+          const g = c.getContext("2d", { willReadFrequently: true })!;
+          g.drawImage(img, 0, 0, sw, shh);
+          const a = g.getImageData(0, 0, sw, shh).data;
+          let top = -1;
+          let bottom = -1;
+          let transparent = false;
+          for (let y = 0; y < shh; y++) {
+            let row = false;
+            for (let x = 0; x < sw; x++) {
+              const v = a[(y * sw + x) * 4 + 3];
+              if (v < 250) transparent = true;
+              if (v > 24) row = true;
+            }
+            if (row) {
+              if (top < 0) top = y;
+              bottom = y;
+            }
+          }
+          if (transparent && top >= 0) {
+            cutout = true;
+            const t0 = Math.max(0, top - 1) / shh;
+            const b0 = Math.min(shh, bottom + 2) / shh;
+            t.repeat.set(1, b0 - t0);
+            t.offset.set(0, 1 - b0);
+            aspect = ((b0 - t0) * img.height) / img.width;
+          }
+        } catch {
+          /* cross-origin image without CORS: show it uncropped */
+        }
+        setPhoto({ tex: t, aspect, cutout });
       },
       undefined,
       () => {
@@ -608,7 +656,7 @@ function useProductTexture(url: string | null) {
       loaded?.dispose();
     };
   }, [url]);
-  return url ? tex : null;
+  return url ? photo : null;
 }
 
 /** Cloth material: bends around the body and sways from the hanger (vertex shader). */
@@ -672,13 +720,13 @@ function Garment({
   const photo = useProductTexture(item.image);
   const fabric = FABRICS[Math.abs(hash(item.id)) % FABRICS.length];
   const painted = useMemo(() => makeGarmentTexture(item.kind ?? "tee", fabric), [item.kind, fabric]);
-  const map = photo ?? painted;
+  const map = photo?.tex ?? painted;
 
-  const img = photo?.image as { width?: number; height?: number } | undefined;
-  const w = 0.7;
-  const h = photo && img?.width && img?.height ? Math.min(1.3, Math.max(0.6, (w * img.height) / img.width)) : (w * 400) / 300;
-  const top = photo ? -0.06 : 0;
-  const geometry = useMemo(() => new THREE.PlaneGeometry(w, h, 12, 18).translate(0, -h / 2, 0), [h]);
+  // cut-out photos keep their own margins left/right (so a baby tee looks smaller than an oversized one)
+  const w = photo ? (photo.cutout ? 0.82 : 0.7) : 0.7;
+  const h = photo ? Math.min(1.3, Math.max(0.35, w * photo.aspect)) : (w * 400) / 300;
+  const top = photo ? (photo.cutout ? -0.035 : -0.06) : 0;
+  const geometry = useMemo(() => new THREE.PlaneGeometry(w, h, 12, 18).translate(0, -h / 2, 0), [w, h]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   const hover = useRef({ value: 0 });
   const material = useClothMaterial(map, w, h, phase, hover);

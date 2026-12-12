@@ -16,6 +16,8 @@ import { requireAdmin } from "@/lib/auth";
 import { getSettings, STORE_ID } from "@/lib/data";
 import { formatDate, formatMoney } from "@/lib/format";
 import { Card, EmptyState, StatCard, StatusBadge } from "@/components/admin/ui";
+import { SampleProducts } from "@/components/admin/sample-products";
+import { SAMPLE_PREFIX } from "@/lib/demo-catalog";
 
 function daysAgoIso(days: number) {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
@@ -40,7 +42,7 @@ export default async function AdminDashboard() {
   const since = daysAgoIso(30);
   const hello = greeting();
 
-  const [settings, recent, pending, monthOrders, productCount, categoryCount, lowStock] = await Promise.all([
+  const [settings, recent, pending, monthOrders, productCount, categoryCount, lowStock, sampleCount] = await Promise.all([
     getSettings(),
     supabase
       .from("orders")
@@ -59,6 +61,11 @@ export default async function AdminDashboard() {
       .lte("stock", 3)
       .order("stock")
       .limit(6),
+    supabase
+      .from("products")
+      .select("id", { count: "exact", head: true })
+      .eq("store_id", STORE_ID)
+      .like("slug", `${SAMPLE_PREFIX}%`),
   ]);
 
   const c = settings.currency;
@@ -89,6 +96,10 @@ export default async function AdminDashboard() {
           {firstName ? `, ${firstName}` : ""}
         </h1>
         <p className="mt-1.5 text-[15px] text-neutral-500">Here&apos;s what&apos;s happening in {settings.store_name}.</p>
+      </div>
+
+      <div className="mb-8">
+        <SampleProducts sampleCount={sampleCount.count ?? 0} />
       </div>
 
       {doneCount < steps.length && (

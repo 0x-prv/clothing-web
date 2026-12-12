@@ -74,7 +74,8 @@ export function planFloor(n: number, width: number) {
   const backCap = Math.floor((width - 4.6) / SPACING);
   // wider shops (wide screens) put more pieces on the back wall
   const backShare = Math.min(0.6, 0.4 + Math.max(0, width - 13.5) / 40);
-  const back = Math.min(n, backCap, n <= 10 ? n : Math.max(8, Math.round(n * backShare)));
+  // from 8 pieces up, some go on the side walls / round racks so the shop looks fully merchandised
+  const back = Math.min(n, backCap, n < 8 ? n : Math.max(6, Math.round(n * backShare)));
   let rest = n - back;
   const left = Math.min(SIDE_CAP, Math.ceil(rest / 2));
   const right = Math.min(SIDE_CAP, rest - left);

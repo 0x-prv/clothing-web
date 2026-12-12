@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/server";
 import { STORE_ID, TAGS } from "@/lib/data";
 import { ORDER_STATUSES, PAYMENT_STATUSES, slugify } from "@/lib/format";
+import { SAMPLE_PREFIX, SAMPLE_TEES, sampleVariants } from "@/lib/demo-catalog";
 
 export type FormState = { ok?: boolean; error?: string; message?: string; savedAt?: number } | null;
 
@@ -18,7 +19,8 @@ const num = (fd: FormData, key: string) => {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : NaN;
 };
 const bool = (fd: FormData, key: string) => fd.get(key) === "on" || fd.get(key) === "true";
-const isHttpUrl = (u: string) => /^https:\/\/\S+$/i.test(u);
+// https URLs (uploads) or the built-in sample photos in /public/demo
+const isHttpUrl = (u: string) => /^https:\/\/\S+$/i.test(u) || /^\/demo\/[\w.-]+$/.test(u);
 
 // ---------------------------------------------------------------- products
 
@@ -304,4 +306,105 @@ export async function setAdminRole(_prev: FormState, fd: FormData): Promise<Form
     .eq("id", target.id);
   if (error) return { error: error.message };
   return { ok: true, message: makeAdmin ? `${email} is now an admin.` : `${email} is no longer an admin.` };
+}
+
+// ---------------------------------------------------------- sample products
+
+/** Fill the store with sample T-shirts (Men + Women) so a client can see the finished result. */
+export async function addSampleProducts(): Promise<FormState> {
+  const { supabase } = await requireAdmin();
+
+  // make sure the two floors' categories exist
+  const ensureCategory = async (name: string, slug: string, sort: number) => {
+    const { data } = await supabase.from("categories").select("id").eq("store_id", STORE_ID).eq("slug", slug).maybeSingle();
+    if (data) return data.id as string;
+    const { data: created, error } = await supabase
+      .from("categories")
+      .insert({ store_id: STORE_ID, name, slug, sort_order: sort })
+      .select("id")
+      .single();
+    if (error || !created) throw new Error(error?.message ?? "Couldn't create category");
+    return created.id as string;
+  };
+
+  try {
+    const menId = await ensureCategory("Men", "men", 1);
+    const womenId = await ensureCategory("Women", "women", 2);
+
+    const { data: existing } = await supabase
+      .from("products")
+      .select("slug")
+      .eq("store_id", STORE_ID)
+      .like("slug", `${SAMPLE_PREFIX}%`);
+    const have = new Set((existing ?? []).map((p) => p.slug));
+
+    let added = 0;
+    // insert oldest first so the list reads in catalogue order under "newest first"
+    for (const [i, t] of [...SAMPLE_TEES].reverse().entries()) {
+      const slug = SAMPLE_PREFIX + t.file;
+      if (have.has(slug)) continue;
+      const { data: product, error } = await supabase
+        .from("products")
+        .insert({
+          store_id: STORE_ID,
+          category_id: t.floor === "men" ? menId : womenId,
+          name: t.name,
+          slug,
+          description: t.description,
+          price: t.price,
+          compare_at_price: t.compareAt ?? null,
+          images: [`/demo/${t.file}.webp`],
+          is_active: true,
+        })
+        .select("id")
+        .single();
+      if (error || !product) throw new Error(error?.message ?? "Couldn't add a sample product");
+      const { error: vErr } = await supabase
+        .from("product_variants")
+        .insert(sampleVariants(t.floor, i).map((v) => ({ ...v, product_id: product.id })));
+      if (vErr) throw new Error(vErr.message);
+      added++;
+    }
+
+    // point the 3D shop floors at Men / Women if they aren't set yet
+    const { data: s } = await supabase
+      .from("store_settings")
+      .select("floor1_category_id, floor2_category_id")
+      .eq("store_id", STORE_ID)
+      .single();
+    if (s && (!s.floor1_category_id || !s.floor2_category_id)) {
+      await supabase
+        .from("store_settings")
+        .update({
+          floor1_category_id: s.floor1_category_id ?? menId,
+          floor2_category_id: s.floor2_category_id ?? womenId,
+          ...(s.floor1_category_id ? {} : { floor1_label: "Men" }),
+          ...(s.floor2_category_id ? {} : { floor2_label: "Women" }),
+        })
+        .eq("store_id", STORE_ID);
+    }
+
+    updateTag(TAGS.catalog);
+    updateTag(TAGS.settings);
+    return {
+      ok: true,
+      message: added ? `Added ${added} sample T-shirts. Open your store to see them.` : "Sample T-shirts are already in your store.",
+      savedAt: Date.now(),
+    };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+/** Remove every sample product (orders that used them keep their history). */
+export async function removeSampleProducts(): Promise<FormState> {
+  const { supabase } = await requireAdmin();
+  const { error, count } = await supabase
+    .from("products")
+    .delete({ count: "exact" })
+    .eq("store_id", STORE_ID)
+    .like("slug", `${SAMPLE_PREFIX}%`);
+  if (error) return { error: error.message };
+  updateTag(TAGS.catalog);
+  return { ok: true, message: `Removed ${count ?? 0} sample products.`, savedAt: Date.now() };
 }
