@@ -10,7 +10,7 @@ export const RAIL_Y = 2.05; // height of the hanging rails
 export const BACK_Z = -DEPTH + 0.42; // back wall rail
 export const SPACING = 0.78; // face-out garments along a rail
 const SIDE_SPACING = 0.74;
-const SIDE_CAP = 4;
+const SIDE_CAP = 3;
 const ROUND_CAP = 5;
 export const ROUND_R = 0.55;
 
@@ -20,6 +20,26 @@ export type Placement = { rack: RackKind; x: number; z: number; rotY: number };
 export function shopWidth(floors: { items: unknown[] }[]) {
   const n = Math.max(1, ...floors.map((f) => f.items.length));
   return n <= 10 ? 12 : n <= 18 ? 13.5 : 15;
+}
+
+/** Total height of the storefront seen from outside: all floors + the sign on top. */
+export function storefrontHeight(levels: number) {
+  return levels * FLOOR_H + 1.1;
+}
+
+/** The building's outer walls stick out this far beyond the shop width (both sides together). */
+export const SHELL = 0.86;
+
+/**
+ * Shop width that makes the storefront fill the hero edge to edge on landscape screens
+ * (sign touching the top, floor touching the bottom, black side walls at the screen edges).
+ * Portrait screens keep the normal width; the camera then fills the height and crops the sides.
+ */
+export function fitShopWidth(floors: { items: unknown[] }[], aspect: number) {
+  const base = shopWidth(floors);
+  if (!aspect || aspect < 1) return base;
+  const fit = storefrontHeight(floors.length) * aspect - SHELL;
+  return Math.min(30, Math.max(base, Math.round(fit * 100) / 100));
 }
 
 /** How far the camera can slide left/right when inside a floor. */
@@ -34,7 +54,9 @@ export function roundCenters(width: number) {
 /** Spreads n pieces over the back wall, both side walls and two round racks — like a real store. */
 export function planFloor(n: number, width: number) {
   const backCap = Math.floor((width - 4.6) / SPACING);
-  const back = Math.min(n, backCap, n <= 10 ? n : Math.max(8, Math.round(n * 0.4)));
+  // wider shops (wide screens) put more pieces on the back wall
+  const backShare = Math.min(0.6, 0.4 + Math.max(0, width - 13.5) / 40);
+  const back = Math.min(n, backCap, n <= 10 ? n : Math.max(8, Math.round(n * backShare)));
   let rest = n - back;
   const left = Math.min(SIDE_CAP, Math.ceil(rest / 2));
   const right = Math.min(SIDE_CAP, rest - left);

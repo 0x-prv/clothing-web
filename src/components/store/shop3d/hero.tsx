@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ShopFloor, ShopItem } from "@/lib/data";
 import { formatMoney } from "@/lib/format";
-import { shopWidth, slideLimit } from "./layout";
+import { fitShopWidth, slideLimit } from "./layout";
 import type { Rig } from "./scene";
 
 // three.js is heavy — load it only in the browser, after the page is interactive
@@ -42,6 +42,7 @@ export function Shop3DHero({
   const section = useRef<HTMLElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(topOffset);
+  const [aspect, setAspect] = useState(16 / 9);
   const [floor, setFloor] = useState(0);
   const [zoomed, setZoomed] = useState(false);
   const [hovered, setHovered] = useState<ShopItem | null>(null);
@@ -55,7 +56,7 @@ export function Shop3DHero({
     () => false,
   );
 
-  const width = shopWidth(floors);
+  const width = fitShopWidth(floors, aspect);
   const rig = useRef<Rig>({
     x: 0,
     floor: 0,
@@ -71,7 +72,11 @@ export function Shop3DHero({
   useEffect(() => {
     const el = section.current;
     if (!el) return;
-    const measure = () => setTop(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY)));
+    const measure = () => {
+      const box = el.getBoundingClientRect();
+      setTop(Math.max(0, Math.round(box.top + window.scrollY)));
+      if (box.height > 0) setAspect(box.width / box.height);
+    };
     const ro = new ResizeObserver(measure); // fires once right away, then on any layout change
     ro.observe(document.body);
     window.addEventListener("resize", measure);
@@ -80,6 +85,16 @@ export function Shop3DHero({
       window.removeEventListener("resize", measure);
     };
   }, []);
+
+  // keep the camera rig in step with the (screen-dependent) shop width
+  useEffect(() => {
+    const r = rig.current;
+    r.width = width;
+    const lim = slideLimit(width);
+    r.minX = -lim;
+    r.maxX = lim;
+    r.x = Math.max(-lim, Math.min(lim, r.x));
+  }, [width]);
 
   // Welcome animation: text over the dark shop while the lights come on
   useEffect(() => {
@@ -212,6 +227,7 @@ export function Shop3DHero({
         {webgl ? (
           <ShopCanvas
             floors={floors}
+            width={width}
             storeName={storeName}
             rig={rig}
             active={visible}

@@ -16,7 +16,7 @@ import {
   SPACING,
   planFloor,
   roundCenters,
-  shopWidth,
+  storefrontHeight,
   type Placement,
 } from "./layout";
 
@@ -60,6 +60,8 @@ const smooth = (a: number, b: number, t: number) => {
 // ------------------------------------------------------------------ root
 type SceneProps = {
   floors: ShopFloor[];
+  /** shop width in metres (chosen by the hero so the storefront fills the screen) */
+  width: number;
   storeName: string;
   rig: React.RefObject<Rig>;
   active: boolean;
@@ -70,7 +72,18 @@ type SceneProps = {
   onReady?: () => void;
 };
 
-function ShopCanvasInner({ floors, storeName, rig, active, reducedMotion, onHover, onSelect, onFloor, onReady }: SceneProps) {
+function ShopCanvasInner({
+  floors,
+  width,
+  storeName,
+  rig,
+  active,
+  reducedMotion,
+  onHover,
+  onSelect,
+  onFloor,
+  onReady,
+}: SceneProps) {
   return (
     <Canvas
       dpr={[1, 1.75]}
@@ -85,6 +98,7 @@ function ShopCanvasInner({ floors, storeName, rig, active, reducedMotion, onHove
     >
       <Shop
         floors={floors}
+        width={width}
         storeName={storeName}
         rig={rig}
         reducedMotion={reducedMotion}
@@ -132,7 +146,7 @@ function CameraRig({
     }
     const t = introTime(state.clock.elapsedTime);
     const portrait = state.size.width / state.size.height < 1;
-    const fov = r.zoom ? (portrait ? 62 : 54) : portrait ? 50 : 38;
+    const fov = r.zoom ? (portrait ? 62 : 48) : portrait ? 50 : 38;
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov += (fov - cam.fov) * Math.min(1, dt * 3);
       cam.updateProjectionMatrix();
@@ -145,17 +159,18 @@ function CameraRig({
       // step just inside the open storefront and face the back wall
       const y = r.floor * FLOOR_H;
       // stand in the doorway; turn a little towards the side racks when sliding
-      cam.position.lerp(goal.current.set(r.x, y + 1.7, portrait ? 1.2 : 2.8), k);
+      cam.position.lerp(goal.current.set(r.x, y + 1.65, portrait ? 1.2 : 1.6), k);
       look.current.lerp(goal.current.set(r.x * 1.35, y + 1.32, BACK_Z - 0.5), k);
     } else {
-      // pull back until the whole storefront (all floors + sign) fits
+      // Storefront fills the screen: sign at the top edge, floor at the bottom edge.
+      // The hero picks a shop width that matches the screen shape, so the side walls
+      // land on the left/right edges too (portrait screens crop the sides instead).
       const vHalf = THREE.MathUtils.degToRad(cam.fov / 2);
-      const hHalf = Math.atan(Math.tan(vHalf) * (state.size.width / state.size.height));
-      const contentH = r.levels * FLOOR_H + 1.3;
-      const needW = portrait ? Math.min(r.width, 8) : r.width + 1.6;
-      const dist = Math.max((contentH + 0.6) / 2 / Math.tan(vHalf), needW / 2 / Math.tan(hHalf)) + 0.4;
-      const cy = contentH / 2;
-      cam.position.lerp(goal.current.set(0, cy + 0.5, Math.min(dist, 34)), k);
+      const contentH = storefrontHeight(r.levels) * 0.985; // tiny overscan so no background peeks through
+      const front = 0.4; // front faces of the walls / sign
+      const dist = front + contentH / 2 / Math.tan(vHalf);
+      const cy = storefrontHeight(r.levels) / 2;
+      cam.position.lerp(goal.current.set(0, cy, dist), k);
       look.current.lerp(goal.current.set(0, cy, -2), k);
     }
     cam.lookAt(look.current);
@@ -173,6 +188,7 @@ function CameraRig({
 // ------------------------------------------------------------------ shop
 function Shop({
   floors,
+  width,
   storeName,
   rig,
   reducedMotion,
@@ -180,7 +196,7 @@ function Shop({
   onSelect,
   onFloor,
 }: Omit<SceneProps, "active" | "onReady">) {
-  const W = shopWidth(floors);
+  const W = width;
   const levels = floors.length;
   const topY = levels * FLOOR_H;
   const power = useRef(reducedMotion ? 1 : 0);
