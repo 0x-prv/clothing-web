@@ -48,6 +48,8 @@ const COLORS = {
   wood: "#c8a982",
 };
 const LED = new THREE.Color("#fff1d6");
+/** Shared by every light beam / lens glow so the intro can switch them on together. */
+const BEAMS = { uPower: { value: 0 } };
 const BG_DARK = new THREE.Color("#0f0e0d");
 const BG_LIGHT = new THREE.Color("#ebe7e0");
 
@@ -254,9 +256,11 @@ function Shop({
     const p = reducedMotion || rig.current.skipIntro ? 1 : smooth(0.6, 3.0, t);
     power.current = p;
     led.color.copy(LED).multiplyScalar(smooth(0.6, 1.4, t) * 0.4 + p * 0.6);
-    if (ambient.current) ambient.current.intensity = 0.05 + 0.4 * p;
-    if (hemi.current) hemi.current.intensity = 0.05 + 0.5 * p;
-    if (sun.current) sun.current.intensity = 0.6 * p;
+    BEAMS.uPower.value = p;
+    // softer fill light so the spotlights on the clothes clearly stand out
+    if (ambient.current) ambient.current.intensity = 0.05 + 0.26 * p;
+    if (hemi.current) hemi.current.intensity = 0.05 + 0.34 * p;
+    if (sun.current) sun.current.intensity = 0.35 * p;
     if (bg.current) bg.current.lerpColors(BG_DARK, BG_LIGHT, p);
     if (fog.current) fog.current.color.lerpColors(BG_DARK, BG_LIGHT, p);
   });
@@ -443,7 +447,7 @@ function Storey({
       ))}
       <mesh rotation-x={Math.PI / 2} position={[0, CEIL_H, -DEPTH / 2]}>
         <planeGeometry args={[W, DEPTH]} />
-        <meshStandardMaterial color={COLORS.ceiling} emissive="#d9d2c6" emissiveIntensity={0.55} roughness={0.9} />
+        <meshStandardMaterial color={COLORS.ceiling} emissive="#d9d2c6" emissiveIntensity={0.42} roughness={0.9} />
       </mesh>
       {[-0.25, -DEPTH + 0.3].map((z) => (
         <mesh key={z} position={[0, CEIL_H - 0.02, z]} rotation-x={Math.PI / 2} material={led}>
@@ -481,51 +485,181 @@ function Storey({
 
       <WallShelves width={W} backLength={backLen} seed={index} />
       <LoungeSet position={[0, 0, -3.3]} seed={index} />
-      <TrackLights width={W} floorIndex={index} sideZ={sideZ} />
+      <TrackLights
+        width={W}
+        floorIndex={index}
+        sideZ={sideZ}
+        backLength={plan.counts.back > 0 ? backLen : 0}
+        rounds={[plan.counts.roundL > 0 ? rc.left : null, plan.counts.roundR > 0 ? rc.right : null]}
+        roundZ={rc.z}
+        hasSides={[plan.counts.left > 0, plan.counts.right > 0]}
+      />
       <Plant position={[-W / 2 + 0.6, 0, -0.7]} />
       <Plant position={[W / 2 - 0.6, 0, -0.7]} />
     </group>
   );
 }
 
-function TrackLights({ width, floorIndex, sideZ }: { width: number; floorIndex: number; sideZ: number }) {
-  const back = [-width / 4, 0, width / 4];
+function TrackLights({
+  width,
+  floorIndex,
+  sideZ,
+  backLength,
+  rounds,
+  roundZ,
+  hasSides,
+}: {
+  width: number;
+  floorIndex: number;
+  sideZ: number;
+  backLength: number;
+  rounds: [number | null, number | null];
+  roundZ: number;
+  hasSides: [boolean, boolean];
+}) {
+  // back wall: one spot about every 1.6 m of rail (at least 3), aimed at the hanging clothes
+  const backCount = backLength > 0 ? Math.max(3, Math.min(6, Math.round(backLength / 1.6))) : 3;
+  const span = backLength > 0 ? backLength : width / 2;
+  const back = Array.from({ length: backCount }, (_, i) => -span / 2 + (span * (i + 0.5)) / backCount);
+  const trackZ = BACK_Z + 1.7;
+  const roundTrackZ = roundZ + 1.1;
+  let order = floorIndex * 12;
   return (
     <group>
-      <mesh position={[0, CEIL_H - 0.04, BACK_Z + 1.8]}>
+      {/* ceiling tracks */}
+      <mesh position={[0, CEIL_H - 0.04, trackZ]}>
         <boxGeometry args={[width - 0.8, 0.04, 0.05]} />
         <meshStandardMaterial color="#111" roughness={0.4} metalness={0.6} />
       </mesh>
-      {back.map((x, i) => (
-        <TrackSpot key={x} from={[x, CEIL_H - 0.25, BACK_Z + 1.8]} to={[x, 1.2, BACK_Z]} order={floorIndex * 5 + i} />
+      <mesh position={[0, CEIL_H - 0.04, roundTrackZ]}>
+        <boxGeometry args={[width - 0.8, 0.04, 0.05]} />
+        <meshStandardMaterial color="#111" roughness={0.4} metalness={0.6} />
+      </mesh>
+      {back.map((x) => (
+        <TrackSpot key={`b${x}`} from={[x, CEIL_H - 0.22, trackZ]} to={[x, 1.55, BACK_Z]} order={order++} />
       ))}
-      {[-1, 1].map((s, i) => (
-        <TrackSpot
-          key={s}
-          from={[s * (width / 2 - 1.7), CEIL_H - 0.25, sideZ]}
-          to={[s * (width / 2 - 0.3), 1.2, sideZ]}
-          order={floorIndex * 5 + 3 + i}
-        />
-      ))}
+      {[-1, 1].map((s, i) =>
+        hasSides[i] ? (
+          <TrackSpot
+            key={`s${s}`}
+            from={[s * (width / 2 - 1.6), CEIL_H - 0.22, sideZ]}
+            to={[s * (width / 2 - 0.3), 1.55, sideZ]}
+            order={order++}
+          />
+        ) : null,
+      )}
+      {rounds.map((x, i) =>
+        x === null ? null : (
+          <TrackSpot key={`r${i}`} from={[x, CEIL_H - 0.22, roundTrackZ]} to={[x, 1.45, roundZ]} order={order++} wide />
+        ),
+      )}
     </group>
   );
 }
 
-function TrackSpot({ from, to, order }: { from: [number, number, number]; to: [number, number, number]; order: number }) {
-  const { power, led } = useIntro();
+const lensMaterial = new THREE.MeshBasicMaterial({ color: "#fff6e4", toneMapped: false });
+
+/** Soft additive cone so the light beam itself is visible in the air. */
+const beamMaterial = new THREE.ShaderMaterial({
+  uniforms: { uPower: BEAMS.uPower, uColor: { value: new THREE.Color("#ffe2b0") } },
+  vertexShader: /* glsl */ `
+    varying float vAlong;
+    varying vec3 vN;
+    varying vec3 vView;
+    void main() {
+      vAlong = uv.y; // 1 at the lamp, 0 where it lands
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      vView = -mv.xyz;
+      vN = normalize(normalMatrix * normal);
+      gl_Position = projectionMatrix * mv;
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform float uPower;
+    uniform vec3 uColor;
+    varying float vAlong;
+    varying vec3 vN;
+    varying vec3 vView;
+    void main() {
+      float facing = abs(dot(normalize(vN), normalize(vView)));
+      float core = pow(facing, 2.2);              // brighter through the middle, soft edges
+      float along = pow(vAlong, 1.6) * 0.85 + 0.15; // strongest near the lamp
+      float a = core * along * 0.3 * uPower;
+      gl_FragColor = vec4(uColor * a, 1.0);
+    }
+  `,
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  side: THREE.DoubleSide,
+  fog: false,
+  toneMapped: false,
+});
+
+let glowTexture: THREE.CanvasTexture | null = null;
+function getGlowTexture() {
+  if (glowTexture) return glowTexture;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, "rgba(255,246,228,1)");
+  r.addColorStop(0.18, "rgba(255,226,170,0.55)");
+  r.addColorStop(0.5, "rgba(255,210,150,0.12)");
+  r.addColorStop(1, "rgba(255,210,150,0)");
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  glowTexture = new THREE.CanvasTexture(c);
+  glowTexture.colorSpace = THREE.SRGBColorSpace;
+  return glowTexture;
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+
+function TrackSpot({
+  from,
+  to,
+  order,
+  wide,
+}: {
+  from: [number, number, number];
+  to: [number, number, number];
+  order: number;
+  wide?: boolean;
+}) {
+  const { power } = useIntro();
   const light = useRef<THREE.SpotLight>(null);
+  const glow = useRef<THREE.SpriteMaterial>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
   const [fx, fy, fz] = from;
   const [tx, ty, tz] = to;
+  const angle = wide ? 0.55 : 0.42;
+
+  const beam = useMemo(() => {
+    const a = new THREE.Vector3(fx, fy, fz);
+    const b = new THREE.Vector3(tx, ty, tz);
+    const dir = a.clone().sub(b);
+    const total = dir.length();
+    const len = total * 0.92; // starts at the lamp, stops just short of the clothes/wall
+    dir.normalize();
+    const mid = a.clone().addScaledVector(dir, -len / 2);
+    const q = new THREE.Quaternion().setFromUnitVectors(UP, dir);
+    const bottom = Math.tan(angle * 0.75) * len;
+    return { len, mid: mid.toArray() as [number, number, number], q, bottom };
+  }, [fx, fy, fz, tx, ty, tz, angle]);
+
   useEffect(() => {
     target.position.set(tx, ty, tz);
     if (light.current) light.current.target = target;
   }, [tx, ty, tz, target]);
+
   useFrame(() => {
-    // lights switch on one after another during the intro
-    const p = smooth(order * 0.06, order * 0.06 + 0.3, power.current);
-    if (light.current) light.current.intensity = 16 * p;
+    // lamps switch on one after another during the intro
+    const p = smooth(order * 0.035, order * 0.035 + 0.3, power.current);
+    if (light.current) light.current.intensity = 21 * p;
+    if (glow.current) glow.current.opacity = p;
   });
+
   // point the fixture at its target
   const dx = tx - fx;
   const dy = ty - fy;
@@ -536,15 +670,36 @@ function TrackSpot({ from, to, order }: { from: [number, number, number]; to: [n
     <group>
       <primitive object={target} />
       <group position={from} rotation={[tilt, 0, roll]}>
-        <mesh position={[0, 0.08, 0]}>
-          <cylinderGeometry args={[0.06, 0.08, 0.22, 16]} />
+        {/* stem + can */}
+        <mesh position={[0, 0.17, 0]}>
+          <cylinderGeometry args={[0.012, 0.012, 0.1, 8]} />
           <meshStandardMaterial color="#141414" metalness={0.7} roughness={0.35} />
         </mesh>
-        <mesh position={[0, -0.035, 0]} rotation-x={Math.PI / 2} material={led}>
-          <circleGeometry args={[0.055, 16]} />
+        <mesh position={[0, 0.04, 0]}>
+          <cylinderGeometry args={[0.065, 0.075, 0.2, 20]} />
+          <meshStandardMaterial color="#141414" metalness={0.7} roughness={0.35} />
         </mesh>
+        <mesh position={[0, -0.061, 0]} rotation-x={Math.PI / 2} material={lensMaterial}>
+          <circleGeometry args={[0.058, 20]} />
+        </mesh>
+        <sprite position={[0, -0.09, 0]} scale={[0.5, 0.5, 0.5]}>
+          <spriteMaterial ref={glow} map={getGlowTexture()} transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+        </sprite>
       </group>
-      <spotLight ref={light} position={from} angle={0.6} penumbra={0.8} intensity={0} distance={7.5} decay={1.6} color="#ffe9c7" />
+      {/* visible beam */}
+      <mesh position={beam.mid} quaternion={beam.q} material={beamMaterial} renderOrder={2}>
+        <cylinderGeometry args={[0.055, beam.bottom, beam.len, 28, 1, true]} />
+      </mesh>
+      <spotLight
+        ref={light}
+        position={from}
+        angle={angle}
+        penumbra={0.5}
+        intensity={0}
+        distance={8}
+        decay={1.5}
+        color="#ffedd2"
+      />
     </group>
   );
 }
