@@ -5,7 +5,15 @@ import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Environment, Lightformer, RoundedBox } from "@react-three/drei";
 import * as THREE from "three";
 import type { ShopFloor, ShopItem } from "@/lib/data";
-import { makeGarmentTexture, makeLeafTexture, makeMarqueeTexture, makeSpineTexture, makeTextTexture, makeTileTexture, makeWoodTexture } from "./textures";
+import {
+  makeGarmentTexture,
+  makeLeafTexture,
+  makeMarqueeTexture,
+  makeSpineTexture,
+  makeTextTexture,
+  makeTileTexture,
+  makeWoodTexture,
+} from "./textures";
 import {
   BACK_Z,
   BASE_H,
@@ -48,6 +56,82 @@ const COLORS = {
   wood: "#c8a982",
 };
 const LED = new THREE.Color("#fff1d6");
+
+// ---- interior styles: each floor gets its own look (men = dark & moody, women = soft & warm)
+type FloorTheme = {
+  wall: string;
+  slat: string;
+  ceiling: string;
+  ceilingGlow: string;
+  ceilingGlowIntensity: number;
+  floorTint: string;
+  floorRoughness: number;
+  metal: THREE.MeshStandardMaterial;
+  shelf: string;
+  chair: string;
+  chairRoughness: number;
+  chairLegs: string;
+  table: string;
+  tableBase: string;
+  rug: { round: boolean; color: string };
+  label: string;
+  books: string[];
+};
+const THEMES: Record<"men" | "women", FloorTheme> = {
+  men: {
+    wall: "#4a4743",
+    slat: "#3a2d24",
+    ceiling: "#2e2c2a",
+    ceilingGlow: "#4a4642",
+    ceilingGlowIntensity: 0.35,
+    floorTint: "#7d6a5a",
+    floorRoughness: 0.4,
+    metal: new THREE.MeshStandardMaterial({
+      color: "#1a1a1a",
+      metalness: 0.6,
+      roughness: 0.4,
+    }),
+    shelf: "#5b4131",
+    chair: "#8a5434",
+    chairRoughness: 0.55,
+    chairLegs: "#151515",
+    table: "#1c1b1a",
+    tableBase: "#151515",
+    rug: { round: false, color: "#2e2b28" },
+    label: "#ece6dc",
+    books: ["#1f2a3a", "#5a2330", "#2f4a3a", "#1c1c1c", "#9a7b55", "#6b4f3a", "#3a3f46", "#7a2e2a", "#c9b79a"],
+  },
+  women: {
+    wall: "#f3dfd5",
+    slat: "#ebcfc3",
+    ceiling: "#f4e6de",
+    ceilingGlow: "#efdcd2",
+    ceilingGlowIntensity: 0.45,
+    floorTint: "#fff3e8",
+    floorRoughness: 0.55,
+    metal: new THREE.MeshStandardMaterial({
+      color: "#c9a46a",
+      metalness: 0.85,
+      roughness: 0.3,
+    }),
+    shelf: "#dcc5a6",
+    chair: "#edcfc3",
+    chairRoughness: 1,
+    chairLegs: "#b89a72",
+    table: "#e6d8c3",
+    tableBase: "#ddcdb6",
+    rug: { round: true, color: "#ecd6cb" },
+    label: "#7a4c42",
+    books: ["#e9cfc4", "#f3ece2", "#c9a29b", "#d8c3d6", "#b9c4b0", "#efe0bf", "#c8d3dc", "#e2b8ad", "#ffffff"],
+  },
+};
+/** Women/girls floors get the soft style; men/boys the dark one; otherwise 1F dark, 2F soft. */
+function themeFor(label: string, index: number): FloorTheme {
+  if (/wom[ae]n|girl|lad(y|ies)|babae|female|her\b/i.test(label)) return THEMES.women;
+  if (/\bm[ae]n\b|boy|lalaki|male|guy|him\b/i.test(label)) return THEMES.men;
+  return index % 2 === 0 ? THEMES.men : THEMES.women;
+}
+const ThemeCtx = createContext<FloorTheme>(THEMES.women);
 /** Shared by every light beam / lens glow so the intro can switch them on together. */
 const BEAMS = { uPower: { value: 0 } };
 const BG_DARK = new THREE.Color("#0f0e0d");
@@ -60,7 +144,10 @@ const INTRO = { start: -1 };
 const introTime = (now: number) => (INTRO.start < 0 ? 0 : now - INTRO.start);
 
 // Intro: 0 = dark shop, 1 = all lights on
-const IntroCtx = createContext<{ power: React.RefObject<number>; led: THREE.MeshBasicMaterial } | null>(null);
+const IntroCtx = createContext<{
+  power: React.RefObject<number>;
+  led: THREE.MeshBasicMaterial;
+} | null>(null);
 const useIntro = () => useContext(IntroCtx)!;
 const smooth = (a: number, b: number, t: number) => {
   const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
@@ -410,93 +497,109 @@ function Storey({
     return t;
   }, [W]);
   const plan = useMemo(() => planFloor(floor.items.length, W), [floor.items.length, W]);
-  const label = useFontTexture(`${index + 1}F  ·  ${floor.label}`, { size: 110, color: "#2a2725" });
+  const theme = themeFor(floor.label, index);
+  const label = useFontTexture(`${index + 1}F  ·  ${floor.label}`, {
+    size: 110,
+    color: theme.label,
+  });
   const rc = roundCenters(W);
   const backLen = plan.counts.back * SPACING;
   const sideZ = SIDE_Z;
 
   return (
-    <group
-      position={[0, y0, 0]}
-      onClick={(e) => {
-        if (e.delta > 6) return;
-        e.stopPropagation();
-        onFloor(index);
-      }}
-    >
-      {/* floor, walls, ceiling */}
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.002, -DEPTH / 2]}>
-        <planeGeometry args={[W, DEPTH]} />
-        <meshStandardMaterial map={wood} roughness={0.55} />
-      </mesh>
-      <mesh position={[0, CEIL_H / 2, -DEPTH]}>
-        <planeGeometry args={[W, CEIL_H]} />
-        <meshStandardMaterial color={COLORS.wall} roughness={0.95} />
-      </mesh>
-      {[-1, 1].map((side) => (
-        <mesh key={side} position={[(side * W) / 2, CEIL_H / 2, -DEPTH / 2]} rotation-y={(-side * Math.PI) / 2}>
-          <planeGeometry args={[DEPTH, CEIL_H]} />
-          <meshStandardMaterial color={COLORS.wall} roughness={0.95} />
+    <ThemeCtx.Provider value={theme}>
+      <group
+        position={[0, y0, 0]}
+        onClick={(e) => {
+          if (e.delta > 6) return;
+          e.stopPropagation();
+          onFloor(index);
+        }}
+      >
+        {/* floor, walls, ceiling */}
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.002, -DEPTH / 2]}>
+          <planeGeometry args={[W, DEPTH]} />
+          <meshStandardMaterial map={wood} color={theme.floorTint} roughness={theme.floorRoughness} />
         </mesh>
-      ))}
-      {Array.from({ length: Math.floor(W / 0.5) }).map((_, i) => (
-        <mesh key={i} position={[-W / 2 + 0.25 + i * 0.5, CEIL_H / 2, -DEPTH + 0.03]}>
-          <boxGeometry args={[0.05, CEIL_H, 0.04]} />
-          <meshStandardMaterial color="#e2d9cb" roughness={0.9} />
+        {/* rug under the seating */}
+        <mesh rotation-x={-Math.PI / 2} position={[0, 0.006, -3.3]}>
+          {theme.rug.round ? <circleGeometry args={[1.45, 48]} /> : <planeGeometry args={[3.2, 2.1]} />}
+          <meshStandardMaterial color={theme.rug.color} roughness={1} />
         </mesh>
-      ))}
-      <mesh rotation-x={Math.PI / 2} position={[0, CEIL_H, -DEPTH / 2]}>
-        <planeGeometry args={[W, DEPTH]} />
-        <meshStandardMaterial color={COLORS.ceiling} emissive="#d9d2c6" emissiveIntensity={0.42} roughness={0.9} />
-      </mesh>
-      {[-0.25, -DEPTH + 0.3].map((z) => (
-        <mesh key={z} position={[0, CEIL_H - 0.02, z]} rotation-x={Math.PI / 2} material={led}>
-          <planeGeometry args={[W - 0.4, 0.06]} />
+        <mesh position={[0, CEIL_H / 2, -DEPTH]}>
+          <planeGeometry args={[W, CEIL_H]} />
+          <meshStandardMaterial color={theme.wall} roughness={0.95} />
         </mesh>
-      ))}
-      {label && (
-        <mesh position={[0, CEIL_H - 0.55, -DEPTH + 0.06]}>
-          <planeGeometry args={[0.5 * label.aspect, 0.5]} />
-          <meshBasicMaterial map={label.texture} transparent />
-        </mesh>
-      )}
-
-      {/* racks: back wall, both side walls, two round racks */}
-      {plan.counts.back > 0 && <WallRail axis="x" length={backLen + 0.5} position={[0, RAIL_Y, BACK_Z]} />}
-      {plan.counts.left > 0 && <WallRail axis="z" length={3.3} position={[-W / 2 + 0.3, RAIL_Y, sideZ]} />}
-      {plan.counts.right > 0 && <WallRail axis="z" length={3.3} position={[W / 2 - 0.3, RAIL_Y, sideZ]} />}
-      {plan.counts.roundL > 0 && <RoundRack position={[rc.left, 0, rc.z]} />}
-      {plan.counts.roundR > 0 && <RoundRack position={[rc.right, 0, rc.z]} />}
-
-      {floor.items.map((item, i) => {
-        const p = plan.placements[i];
-        if (!p) return null;
-        return (
-          <Garment
-            key={item.id}
-            item={item}
-            placement={p}
-            phase={i * 1.37 + index * 0.6}
-            onHover={onHover}
-            onSelect={(it) => onSelect(it, index, p.rack)}
+        {[-1, 1].map((side) => (
+          <mesh key={side} position={[(side * W) / 2, CEIL_H / 2, -DEPTH / 2]} rotation-y={(-side * Math.PI) / 2}>
+            <planeGeometry args={[DEPTH, CEIL_H]} />
+            <meshStandardMaterial color={theme.wall} roughness={0.95} />
+          </mesh>
+        ))}
+        {Array.from({ length: Math.floor(W / 0.5) }).map((_, i) => (
+          <mesh key={i} position={[-W / 2 + 0.25 + i * 0.5, CEIL_H / 2, -DEPTH + 0.03]}>
+            <boxGeometry args={[0.05, CEIL_H, 0.04]} />
+            <meshStandardMaterial color={theme.slat} roughness={0.8} />
+          </mesh>
+        ))}
+        <mesh rotation-x={Math.PI / 2} position={[0, CEIL_H, -DEPTH / 2]}>
+          <planeGeometry args={[W, DEPTH]} />
+          <meshStandardMaterial
+            color={theme.ceiling}
+            emissive={theme.ceilingGlow}
+            emissiveIntensity={theme.ceilingGlowIntensity}
+            roughness={0.9}
           />
-        );
-      })}
+        </mesh>
+        {[-0.25, -DEPTH + 0.3].map((z) => (
+          <mesh key={z} position={[0, CEIL_H - 0.02, z]} rotation-x={Math.PI / 2} material={led}>
+            <planeGeometry args={[W - 0.4, 0.06]} />
+          </mesh>
+        ))}
+        {label && (
+          <mesh position={[0, CEIL_H - 0.55, -DEPTH + 0.06]}>
+            <planeGeometry args={[0.5 * label.aspect, 0.5]} />
+            <meshBasicMaterial map={label.texture} transparent />
+          </mesh>
+        )}
 
-      <WallShelves width={W} backLength={backLen} seed={index} />
-      <LoungeSet position={[0, 0, -3.3]} seed={index} />
-      <TrackLights
-        width={W}
-        floorIndex={index}
-        sideZ={sideZ}
-        backLength={plan.counts.back > 0 ? backLen : 0}
-        rounds={[plan.counts.roundL > 0 ? rc.left : null, plan.counts.roundR > 0 ? rc.right : null]}
-        roundZ={rc.z}
-        hasSides={[plan.counts.left > 0, plan.counts.right > 0]}
-      />
-      <Plant position={[-W / 2 + 0.6, 0, -0.7]} seed={index * 2 + 1} />
-      <Plant position={[W / 2 - 0.6, 0, -0.7]} seed={index * 2 + 2} />
-    </group>
+        {/* racks: back wall, both side walls, two round racks */}
+        {plan.counts.back > 0 && <WallRail axis="x" length={backLen + 0.5} position={[0, RAIL_Y, BACK_Z]} />}
+        {plan.counts.left > 0 && <WallRail axis="z" length={3.3} position={[-W / 2 + 0.3, RAIL_Y, sideZ]} />}
+        {plan.counts.right > 0 && <WallRail axis="z" length={3.3} position={[W / 2 - 0.3, RAIL_Y, sideZ]} />}
+        {plan.counts.roundL > 0 && <RoundRack position={[rc.left, 0, rc.z]} />}
+        {plan.counts.roundR > 0 && <RoundRack position={[rc.right, 0, rc.z]} />}
+
+        {floor.items.map((item, i) => {
+          const p = plan.placements[i];
+          if (!p) return null;
+          return (
+            <Garment
+              key={item.id}
+              item={item}
+              placement={p}
+              phase={i * 1.37 + index * 0.6}
+              onHover={onHover}
+              onSelect={(it) => onSelect(it, index, p.rack)}
+            />
+          );
+        })}
+
+        <WallShelves width={W} backLength={backLen} seed={index} />
+        <LoungeSet position={[0, 0, -3.3]} seed={index} />
+        <TrackLights
+          width={W}
+          floorIndex={index}
+          sideZ={sideZ}
+          backLength={plan.counts.back > 0 ? backLen : 0}
+          rounds={[plan.counts.roundL > 0 ? rc.left : null, plan.counts.roundR > 0 ? rc.right : null]}
+          roundZ={rc.z}
+          hasSides={[plan.counts.left > 0, plan.counts.right > 0]}
+        />
+        <Plant position={[-W / 2 + 0.6, 0, -0.7]} seed={index * 2 + 1} />
+        <Plant position={[W / 2 - 0.6, 0, -0.7]} seed={index * 2 + 2} />
+      </group>
+    </ThemeCtx.Provider>
   );
 }
 
@@ -557,11 +660,17 @@ function TrackLights({
   );
 }
 
-const lensMaterial = new THREE.MeshBasicMaterial({ color: "#fff6e4", toneMapped: false });
+const lensMaterial = new THREE.MeshBasicMaterial({
+  color: "#fff6e4",
+  toneMapped: false,
+});
 
 /** Soft additive cone so the light beam itself is visible in the air. */
 const beamMaterial = new THREE.ShaderMaterial({
-  uniforms: { uPower: BEAMS.uPower, uColor: { value: new THREE.Color("#ffe2b0") } },
+  uniforms: {
+    uPower: BEAMS.uPower,
+    uColor: { value: new THREE.Color("#ffe2b0") },
+  },
   vertexShader: /* glsl */ `
     varying float vAlong;
     varying vec3 vN;
@@ -683,7 +792,15 @@ function TrackSpot({
           <circleGeometry args={[0.058, 20]} />
         </mesh>
         <sprite position={[0, -0.09, 0]} scale={[0.5, 0.5, 0.5]}>
-          <spriteMaterial ref={glow} map={getGlowTexture()} transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+          <spriteMaterial
+            ref={glow}
+            map={getGlowTexture()}
+            transparent
+            opacity={0}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            toneMapped={false}
+          />
         </sprite>
       </group>
       {/* visible beam */}
@@ -704,22 +821,21 @@ function TrackSpot({
   );
 }
 
-const chrome = new THREE.MeshStandardMaterial({ color: COLORS.chrome, metalness: 0.95, roughness: 0.2 });
-
 /** Wall-mounted rail with brackets (back wall: along x, side walls: along z). */
 function WallRail({ axis, length, position }: { axis: "x" | "z"; length: number; position: [number, number, number] }) {
+  const { metal } = useContext(ThemeCtx);
   const brackets = Math.max(2, Math.ceil(length / 1.6) + 1);
   const toWall = axis === "x" ? -1 : Math.sign(position[0]);
   return (
     <group position={position}>
-      <mesh rotation={axis === "x" ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0]} material={chrome}>
+      <mesh rotation={axis === "x" ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0]} material={metal}>
         <cylinderGeometry args={[0.016, 0.016, length, 12]} />
       </mesh>
       {Array.from({ length: brackets }).map((_, i) => {
         const along = -length / 2 + (i * length) / (brackets - 1);
         const pos: [number, number, number] = axis === "x" ? [along, 0, toWall * 0.21] : [toWall * 0.15, 0, along];
         return (
-          <mesh key={i} position={pos} material={chrome}>
+          <mesh key={i} position={pos} material={metal}>
             <boxGeometry args={axis === "x" ? [0.02, 0.02, 0.42] : [0.3, 0.02, 0.02]} />
           </mesh>
         );
@@ -729,20 +845,21 @@ function WallRail({ axis, length, position }: { axis: "x" | "z"; length: number;
 }
 
 function RoundRack({ position }: { position: [number, number, number] }) {
+  const { metal } = useContext(ThemeCtx);
   return (
     <group position={position}>
-      <mesh position={[0, RAIL_Y, 0]} rotation-x={Math.PI / 2} material={chrome}>
+      <mesh position={[0, RAIL_Y, 0]} rotation-x={Math.PI / 2} material={metal}>
         <torusGeometry args={[ROUND_R, 0.014, 8, 48]} />
       </mesh>
       {[0, Math.PI / 2].map((r) => (
-        <mesh key={r} position={[0, RAIL_Y, 0]} rotation={[0, r, Math.PI / 2]} material={chrome}>
+        <mesh key={r} position={[0, RAIL_Y, 0]} rotation={[0, r, Math.PI / 2]} material={metal}>
           <cylinderGeometry args={[0.01, 0.01, ROUND_R * 2, 8]} />
         </mesh>
       ))}
-      <mesh position={[0, RAIL_Y / 2, 0]} material={chrome}>
+      <mesh position={[0, RAIL_Y / 2, 0]} material={metal}>
         <cylinderGeometry args={[0.022, 0.022, RAIL_Y, 12]} />
       </mesh>
-      <mesh position={[0, 0.015, 0]} material={chrome}>
+      <mesh position={[0, 0.015, 0]} material={metal}>
         <cylinderGeometry args={[0.3, 0.32, 0.03, 32]} />
       </mesh>
     </group>
@@ -750,7 +867,18 @@ function RoundRack({ position }: { position: [number, number, number] }) {
 }
 
 // --------------------------------------------------------------- garment
-const FABRICS = ["#d8cfc0", "#2d2d2d", "#8a7f6e", "#c9b8a3", "#55606b", "#ebe6dc", "#6f5a48", "#9aa39a", "#3f4a3c", "#a3473a"];
+const FABRICS = [
+  "#d8cfc0",
+  "#2d2d2d",
+  "#8a7f6e",
+  "#c9b8a3",
+  "#55606b",
+  "#ebe6dc",
+  "#6f5a48",
+  "#9aa39a",
+  "#3f4a3c",
+  "#a3473a",
+];
 
 type PhotoTex = { tex: THREE.Texture; aspect: number; cutout: boolean };
 
@@ -839,7 +967,12 @@ function useClothMaterial(
   hover: React.RefObject<{ value: number }>,
 ) {
   const material = useMemo(() => {
-    const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 });
+    const m = new THREE.MeshStandardMaterial({
+      map,
+      alphaTest: 0.5,
+      side: THREE.DoubleSide,
+      roughness: 0.9,
+    });
     m.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = CLOTH.uTime;
       shader.uniforms.uWind = CLOTH.uWind;
@@ -961,6 +1094,7 @@ function hash(s: string) {
 
 // ----------------------------------------------------------------- decor
 function WallShelves({ width, backLength, seed }: { width: number; backLength: number; seed: number }) {
+  const { shelf } = useContext(ThemeCtx);
   // wooden wall shelves with books and a few objects, beside the hanging rail
   const x = Math.min(width / 2 - 1.3, backLength / 2 + 1.1);
   if (x < backLength / 2 + 0.75) return null;
@@ -971,7 +1105,7 @@ function WallShelves({ width, backLength, seed }: { width: number; backLength: n
         <group key={`${side}${row}`} position={[sx, y, 0]}>
           <mesh>
             <boxGeometry args={[1.3, 0.035, 0.34]} />
-            <meshStandardMaterial color="#b89a76" roughness={0.55} />
+            <meshStandardMaterial color={shelf} roughness={0.55} />
           </mesh>
           <ShelfBooks seed={seed * 11 + row * 3 + (side > 0 ? 7 : 0)} />
         </group>
@@ -980,8 +1114,10 @@ function WallShelves({ width, backLength, seed }: { width: number; backLength: n
   );
 }
 
-const BOOK_COLORS = ["#1f2a3a", "#5a2330", "#2f4a3a", "#e6dcc6", "#1c1c1c", "#9a7b55", "#6b4f3a", "#c9b79a", "#3a3f46", "#7a2e2a"];
-const pageMaterial = new THREE.MeshStandardMaterial({ color: "#efe6d2", roughness: 0.9 });
+const pageMaterial = new THREE.MeshStandardMaterial({
+  color: "#efe6d2",
+  roughness: 0.9,
+});
 
 function rand(seed: number) {
   let s = seed * 9301 + 49297;
@@ -993,33 +1129,79 @@ function rand(seed: number) {
 
 /** A row of upright books, a small lying stack and sometimes a vase — like a real styled shelf. */
 function ShelfBooks({ seed }: { seed: number }) {
+  const { books } = useContext(ThemeCtx);
   const items = useMemo(() => {
     const r = rand(seed);
-    const out: { kind: "up" | "flat" | "vase"; x: number; w: number; h: number; d: number; color: string; v: number; lean: number }[] = [];
+    const out: {
+      kind: "up" | "flat" | "vase";
+      x: number;
+      w: number;
+      h: number;
+      d: number;
+      color: string;
+      v: number;
+      lean: number;
+    }[] = [];
     let x = -0.6;
     const stackAt = r() > 0.5 ? "start" : "end";
     if (stackAt === "start") {
       for (let i = 0; i < 2 + Math.floor(r() * 2); i++) {
-        out.push({ kind: "flat", x: -0.46, w: 0.24 - i * 0.02, h: 0.035 + r() * 0.015, d: 0.18, color: BOOK_COLORS[Math.floor(r() * BOOK_COLORS.length)], v: i, lean: 0 });
+        out.push({
+          kind: "flat",
+          x: -0.46,
+          w: 0.24 - i * 0.02,
+          h: 0.035 + r() * 0.015,
+          d: 0.18,
+          color: books[Math.floor(r() * books.length)],
+          v: i,
+          lean: 0,
+        });
       }
       x = -0.3;
     }
     const end = stackAt === "end" ? 0.25 : 0.6;
     while (x < end) {
       const w = 0.032 + r() * 0.03;
-      out.push({ kind: "up", x: x + w / 2, w, h: 0.2 + r() * 0.1, d: 0.16 + r() * 0.06, color: BOOK_COLORS[Math.floor(r() * BOOK_COLORS.length)], v: Math.floor(r() * 8), lean: 0 });
+      out.push({
+        kind: "up",
+        x: x + w / 2,
+        w,
+        h: 0.2 + r() * 0.1,
+        d: 0.16 + r() * 0.06,
+        color: books[Math.floor(r() * books.length)],
+        v: Math.floor(r() * 8),
+        lean: 0,
+      });
       x += w + 0.004;
     }
     if (out.length && r() > 0.4) out[out.length - 1].lean = -0.18; // last book leaning
     if (stackAt === "end") {
       for (let i = 0; i < 2 + Math.floor(r() * 2); i++) {
-        out.push({ kind: "flat", x: 0.45, w: 0.24 - i * 0.02, h: 0.035 + r() * 0.015, d: 0.18, color: BOOK_COLORS[Math.floor(r() * BOOK_COLORS.length)], v: i + 3, lean: 0 });
+        out.push({
+          kind: "flat",
+          x: 0.45,
+          w: 0.24 - i * 0.02,
+          h: 0.035 + r() * 0.015,
+          d: 0.18,
+          color: books[Math.floor(r() * books.length)],
+          v: i + 3,
+          lean: 0,
+        });
       }
     } else if (r() > 0.3) {
-      out.push({ kind: "vase", x: 0.47, w: 0.07, h: 0.18, d: 0, color: r() > 0.5 ? "#e8e2d8" : "#2b2926", v: 0, lean: 0 });
+      out.push({
+        kind: "vase",
+        x: 0.47,
+        w: 0.07,
+        h: 0.18,
+        d: 0,
+        color: r() > 0.5 ? "#e8e2d8" : "#2b2926",
+        v: 0,
+        lean: 0,
+      });
     }
     return out;
-  }, [seed]);
+  }, [seed, books]);
 
   let stackY = 0.0175;
   return (
@@ -1063,7 +1245,10 @@ function Book({
 }) {
   const materials = useMemo(() => {
     const cover = new THREE.MeshStandardMaterial({ color, roughness: 0.75 });
-    const spine = new THREE.MeshStandardMaterial({ map: makeSpineTexture(color, variant), roughness: 0.7 });
+    const spine = new THREE.MeshStandardMaterial({
+      map: makeSpineTexture(color, variant),
+      roughness: 0.7,
+    });
     // box faces: +x, -x, +y, -y, +z (front = spine), -z
     return flat
       ? [pageMaterial, pageMaterial, cover, cover, spine, pageMaterial]
@@ -1079,19 +1264,20 @@ function Book({
 
 /** Two boucle lounge chairs facing each other around a small round table. */
 function LoungeSet({ position, seed }: { position: [number, number, number]; seed: number }) {
-  const fabric = seed % 2 ? "#d9cfbf" : "#e9e2d6";
+  const theme = useContext(ThemeCtx);
+  void seed;
   return (
     <group position={position}>
-      <LoungeChair position={[-0.95, 0, 0]} rotationY={Math.PI / 2 - 0.25} fabric={fabric} />
-      <LoungeChair position={[0.95, 0, 0]} rotationY={-Math.PI / 2 + 0.25} fabric={fabric} />
+      <LoungeChair position={[-0.95, 0, 0]} rotationY={Math.PI / 2 - 0.25} fabric={theme.chair} />
+      <LoungeChair position={[0.95, 0, 0]} rotationY={-Math.PI / 2 + 0.25} fabric={theme.chair} />
       {/* round side table */}
       <mesh position={[0, 0.46, 0]}>
         <cylinderGeometry args={[0.32, 0.32, 0.04, 40]} />
-        <meshStandardMaterial color="#d8cbb5" roughness={0.35} />
+        <meshStandardMaterial color={theme.table} roughness={0.35} />
       </mesh>
       <mesh position={[0, 0.22, 0]}>
         <cylinderGeometry args={[0.07, 0.14, 0.44, 24]} />
-        <meshStandardMaterial color="#cbbda5" roughness={0.4} />
+        <meshStandardMaterial color={theme.tableBase} roughness={0.4} />
       </mesh>
       <Book position={[0.04, 0.5, 0.02]} size={[0.22, 0.03, 0.16]} color="#1c1c1c" variant={2} flat />
       <Book position={[0.06, 0.53, 0.0]} size={[0.2, 0.025, 0.15]} color="#e6dcc6" variant={1} flat />
@@ -1103,8 +1289,16 @@ function LoungeSet({ position, seed }: { position: [number, number, number]; see
   );
 }
 
-function LoungeChair({ position, rotationY, fabric }: { position: [number, number, number]; rotationY: number; fabric: string }) {
-  const wood = "#8a6a4a";
+function LoungeChair({
+  position,
+  rotationY,
+  fabric,
+}: {
+  position: [number, number, number];
+  rotationY: number;
+  fabric: string;
+}) {
+  const { chairLegs: wood, chairRoughness } = useContext(ThemeCtx);
   return (
     <group position={position} rotation-y={rotationY}>
       {/* legs */}
@@ -1121,30 +1315,39 @@ function LoungeChair({ position, rotationY, fabric }: { position: [number, numbe
       ))}
       {/* seat */}
       <RoundedBox args={[0.74, 0.18, 0.7]} radius={0.07} smoothness={4} position={[0, 0.3, 0.02]}>
-        <meshStandardMaterial color={fabric} roughness={1} />
+        <meshStandardMaterial color={fabric} roughness={chairRoughness} />
       </RoundedBox>
       {/* back (z- is the back of the chair) */}
       <RoundedBox args={[0.74, 0.5, 0.16]} radius={0.07} smoothness={4} position={[0, 0.58, -0.28]} rotation-x={-0.18}>
-        <meshStandardMaterial color={fabric} roughness={1} />
+        <meshStandardMaterial color={fabric} roughness={chairRoughness} />
       </RoundedBox>
       {/* arms */}
       {[-1, 1].map((s) => (
         <RoundedBox key={s} args={[0.13, 0.24, 0.66]} radius={0.05} smoothness={3} position={[s * 0.36, 0.45, 0]}>
-          <meshStandardMaterial color={fabric} roughness={1} />
+          <meshStandardMaterial color={fabric} roughness={chairRoughness} />
         </RoundedBox>
       ))}
       {/* cushion */}
       <RoundedBox args={[0.56, 0.08, 0.56]} radius={0.04} smoothness={3} position={[0, 0.42, 0.04]}>
-        <meshStandardMaterial color={fabric} roughness={1} />
+        <meshStandardMaterial color={fabric} roughness={chairRoughness} />
       </RoundedBox>
     </group>
   );
 }
 
 // ---- potted fiddle-leaf fig ----
-const potMaterial = new THREE.MeshStandardMaterial({ color: "#ece6dc", roughness: 0.55 });
-const soilMaterial = new THREE.MeshStandardMaterial({ color: "#3b2d22", roughness: 1 });
-const barkMaterial = new THREE.MeshStandardMaterial({ color: "#6e5a46", roughness: 0.9 });
+const potMaterial = new THREE.MeshStandardMaterial({
+  color: "#ece6dc",
+  roughness: 0.55,
+});
+const soilMaterial = new THREE.MeshStandardMaterial({
+  color: "#3b2d22",
+  roughness: 1,
+});
+const barkMaterial = new THREE.MeshStandardMaterial({
+  color: "#6e5a46",
+  roughness: 0.9,
+});
 let leafMaterial: THREE.MeshStandardMaterial | null = null;
 function getLeafMaterial() {
   leafMaterial ??= new THREE.MeshStandardMaterial({
@@ -1235,7 +1438,12 @@ function Plant({ position, seed = 1 }: { position: [number, number, number]; see
         cols.push(col.clone());
       }
     });
-    return { trunk: trunkCurve, branches: branchCurves.slice(1), leafMatrices: mats, leafColors: cols };
+    return {
+      trunk: trunkCurve,
+      branches: branchCurves.slice(1),
+      leafMatrices: mats,
+      leafColors: cols,
+    };
   }, [seed]);
 
   const trunkGeo = useMemo(() => new THREE.TubeGeometry(trunk, 24, 0.022, 8, false), [trunk]);
