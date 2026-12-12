@@ -2,6 +2,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { createClient as createPlainClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { io } from "next/cache";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
@@ -9,6 +10,8 @@ const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 /** Per-request client that acts as the signed-in user (reads cookies). */
 export async function createClient() {
   const cookieStore = await cookies();
+  // Supabase checks session expiry with Date.now(); tell Next.js this is request-time work
+  await io();
   return createServerClient(url, anonKey, {
     cookies: {
       getAll() {
