@@ -1,0 +1,170 @@
+import "server-only";
+import { cacheLife, cacheTag } from "next/cache";
+import { createPublicClient } from "@/lib/supabase/server";
+import type { Category, Product, StoreSettings } from "@/lib/types";
+
+export const STORE_ID = process.env.STORE_ID || "00000000-0000-0000-0000-000000000001";
+
+/** Cache tags — admin actions call updateTag() with these after edits. */
+export const TAGS = {
+  settings: "settings",
+  catalog: "catalog",
+} as const;
+
+export const DEFAULT_SETTINGS: StoreSettings = {
+  store_id: STORE_ID,
+  store_name: "Mersa",
+  tagline: "A considered clothing experience",
+  logo_url: null,
+  primary_color: "#1a1a1a",
+  background_color: "#faf9f6",
+  hero_title: "Pieces made to be lived in",
+  hero_subtitle: "Thoughtfully made essentials for everyday wear.",
+  hero_image_url: null,
+  announcement: null,
+  contact_email: null,
+  contact_phone: null,
+  address: null,
+  facebook_url: null,
+  instagram_url: null,
+  tiktok_url: null,
+  currency: "PHP",
+  shipping_fee: 150,
+  free_shipping_min: null,
+  cod_enabled: true,
+  gcash_enabled: false,
+  gcash_name: null,
+  gcash_number: null,
+  gcash_qr_url: null,
+  maya_enabled: false,
+  maya_name: null,
+  maya_number: null,
+  maya_qr_url: null,
+};
+
+const PRODUCT_SELECT =
+  "id, category_id, name, slug, description, price, compare_at_price, images, is_active, is_featured, created_at, category:categories(id, name, slug), variants:product_variants(id, product_id, size, color, stock, sku, sort_order)";
+
+function normalizeProduct(row: Record<string, unknown>): Product {
+  const p = row as unknown as Product;
+  return {
+    ...p,
+    price: Number(p.price),
+    compare_at_price: p.compare_at_price == null ? null : Number(p.compare_at_price),
+    images: p.images ?? [],
+    variants: [...(p.variants ?? [])].sort((a, b) => a.sort_order - b.sort_order),
+  };
+}
+
+export async function getSettings(): Promise<StoreSettings> {
+  "use cache";
+  cacheTag(TAGS.settings);
+  try {
+    const { data, error } = await createPublicClient()
+      .from("store_settings")
+      .select("*")
+      .eq("store_id", STORE_ID)
+      .single();
+    if (error || !data) throw error ?? new Error("No settings row");
+    return {
+      ...DEFAULT_SETTINGS,
+      ...data,
+      shipping_fee: Number(data.shipping_fee),
+      free_shipping_min: data.free_shipping_min == null ? null : Number(data.free_shipping_min),
+    };
+  } catch (err) {
+    console.error("[getSettings]", err);
+    cacheLife("minutes"); // retry soon instead of keeping the fallback
+    return DEFAULT_SETTINGS;
+  }
+}
+
+export async function getCategories(): Promise<Category[]> {
+  "use cache";
+  cacheTag(TAGS.catalog);
+  try {
+    const { data, error } = await createPublicClient()
+      .from("categories")
+      .select("id, name, slug, sort_order")
+      .eq("store_id", STORE_ID)
+      .order("sort_order")
+      .order("name");
+    if (error) throw error;
+    return data ?? [];
+  } catch (err) {
+    console.error("[getCategories]", err);
+    cacheLife("minutes");
+    return [];
+  }
+}
+
+export type ProductQuery = {
+  category?: string;
+  sort?: "new" | "price-asc" | "price-desc";
+  q?: string;
+  featured?: boolean;
+  limit?: number;
+};
+
+export async function getProducts(query: ProductQuery = {}): Promise<Product[]> {
+  "use cache";
+  cacheTag(TAGS.catalog);
+  try {
+    const supabase = createPublicClient();
+    let req = supabase
+      .from("products")
+      .select(PRODUCT_SELECT)
+      .eq("store_id", STORE_ID)
+      .eq("is_active", true);
+
+    if (query.category) {
+      const { data: cat } = await supabase
+        .from("categories")
+        .select("id")
+        .eq("store_id", STORE_ID)
+        .eq("slug", query.category)
+        .maybeSingle();
+      if (!cat) return [];
+      req = req.eq("category_id", cat.id);
+    }
+    if (query.featured) req = req.eq("is_featured", true);
+    if (query.q) {
+      const safe = query.q.replace(/[%_,()]/g, " ").trim();
+      if (safe) req = req.ilike("name", `%${safe}%`);
+    }
+
+    if (query.sort === "price-asc") req = req.order("price", { ascending: true });
+    else if (query.sort === "price-desc") req = req.order("price", { ascending: false });
+    else req = req.order("created_at", { ascending: false });
+
+    if (query.limit) req = req.limit(query.limit);
+
+    const { data, error } = await req;
+    if (error) throw error;
+    return (data ?? []).map(normalizeProduct);
+  } catch (err) {
+    console.error("[getProducts]", err);
+    cacheLife("minutes");
+    return [];
+  }
+}
+
+export async function getProductBySlug(slug: string): Promise<Product | null> {
+  "use cache";
+  cacheTag(TAGS.catalog);
+  try {
+    const { data, error } = await createPublicClient()
+      .from("products")
+      .select(PRODUCT_SELECT)
+      .eq("store_id", STORE_ID)
+      .eq("slug", slug)
+      .eq("is_active", true)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? normalizeProduct(data) : null;
+  } catch (err) {
+    console.error("[getProductBySlug]", err);
+    cacheLife("minutes");
+    return null;
+  }
+}
