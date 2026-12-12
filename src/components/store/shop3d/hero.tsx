@@ -6,23 +6,14 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ShopFloor, ShopItem } from "@/lib/data";
 import { formatMoney } from "@/lib/format";
-import { shopWidth, type Rig } from "./scene";
+import { shopWidth, slideLimit } from "./layout";
+import type { Rig } from "./scene";
 
 // three.js is heavy — load it only in the browser, after the page is interactive
 const ShopCanvas = dynamic(() => import("./scene").then((m) => m.ShopCanvas), {
   ssr: false,
-  loading: () => <Loading />,
+  loading: () => null,
 });
-
-const SPACING = 0.85; // keep in sync with scene.tsx
-
-function Loading() {
-  return (
-    <div className="absolute inset-0 grid place-items-center">
-      <p className="eyebrow text-muted animate-pulse">Opening the shop…</p>
-    </div>
-  );
-}
 
 function supportsWebGL() {
   try {
@@ -38,13 +29,14 @@ const noop = () => () => {};
 export function Shop3DHero({
   floors,
   storeName,
-  heroTitle,
   currency,
+  topOffset,
 }: {
   floors: ShopFloor[];
   storeName: string;
-  heroTitle: string | null;
   currency: string;
+  /** Height of the header above the hero, so the shop fills the rest of the screen */
+  topOffset: number;
 }) {
   const router = useRouter();
   const wrap = useRef<HTMLDivElement>(null);
@@ -52,6 +44,8 @@ export function Shop3DHero({
   const [zoomed, setZoomed] = useState(false);
   const [hovered, setHovered] = useState<ShopItem | null>(null);
   const [visible, setVisible] = useState(true);
+  const [ready, setReady] = useState(false);
+  const [introDone, setIntroDone] = useState(false);
   const webgl = useSyncExternalStore(noop, supportsWebGL, () => true);
   const reducedMotion = useSyncExternalStore(
     noop,
@@ -59,34 +53,51 @@ export function Shop3DHero({
     () => false,
   );
 
-  const railHalf = (n: number) => Math.max(0, (n * SPACING) / 2 - 1);
+  const width = shopWidth(floors);
   const rig = useRef<Rig>({
     x: 0,
     floor: 0,
     minX: 0,
     maxX: 0,
     zoom: false,
-    width: shopWidth(floors),
+    width,
     levels: floors.length,
+    skipIntro: false,
   });
+
+  // Welcome animation: text over the dark shop while the lights come on
+  useEffect(() => {
+    if (!ready) return;
+    const t = setTimeout(() => setIntroDone(true), reducedMotion ? 0 : 3200);
+    return () => clearTimeout(t);
+  }, [ready, reducedMotion]);
+
+  const skipIntro = useCallback(() => {
+    rig.current.skipIntro = true;
+    setIntroDone(true);
+  }, []);
 
   const goFloor = useCallback(
     (i: number) => {
-      const half = railHalf(floors[i]?.items.length ?? 0);
-      rig.current.floor = i;
-      rig.current.minX = -half;
-      rig.current.maxX = half;
-      rig.current.x = Math.max(-half, Math.min(half, rig.current.x));
-      rig.current.zoom = true;
+      const lim = slideLimit(width);
+      const r = rig.current;
+      r.floor = i;
+      r.minX = -lim;
+      r.maxX = lim;
+      r.x = Math.max(-lim, Math.min(lim, r.x));
+      r.zoom = true;
+      r.skipIntro = true;
       setFloor(i);
       setZoomed(true);
+      setIntroDone(true);
       setHovered(null);
     },
-    [floors],
+    [width],
   );
 
   const overview = useCallback(() => {
     rig.current.zoom = false;
+    rig.current.x = 0;
     setZoomed(false);
     setHovered(null);
   }, []);
@@ -97,7 +108,7 @@ export function Shop3DHero({
     r.x = Math.max(r.minX, Math.min(r.maxX, r.x + dx));
   }, []);
 
-  // Drag / swipe sideways to walk along the rail (vertical swipes still scroll the page)
+  // Drag / swipe sideways to walk along the racks (vertical swipes still scroll the page)
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
@@ -111,8 +122,7 @@ export function Shop3DHero({
       if (!dragging) return;
       const dx = e.clientX - lastX;
       lastX = e.clientX;
-      const metersPerPx = 7 / el.clientWidth;
-      slide(-dx * metersPerPx * 1.4);
+      slide((-dx * 9) / el.clientWidth);
     };
     const up = () => {
       dragging = false;
@@ -139,19 +149,17 @@ export function Shop3DHero({
   }, []);
 
   const onSelect = useCallback(
-    (item: ShopItem, floorIndex: number, itemIndex: number) => {
+    (item: ShopItem, floorIndex: number, x: number) => {
       if (!rig.current.zoom) {
         // from the storefront view, a tap walks you to that piece instead of leaving the page
         goFloor(floorIndex);
-        const n = floors[floorIndex]?.items.length ?? 0;
-        const x = -(n * SPACING) / 2 + SPACING * (itemIndex + 0.5);
         rig.current.x = Math.max(rig.current.minX, Math.min(rig.current.maxX, x));
         return;
       }
       if (item.demo) return; // sample piece: nothing to open yet
       router.push(`/product/${item.slug}`);
     },
-    [router, goFloor, floors],
+    [router, goFloor],
   );
   const onFloor = useCallback(
     (i: number) => {
@@ -160,15 +168,20 @@ export function Shop3DHero({
     [goFloor],
   );
   const onHover = useCallback((item: ShopItem | null) => setHovered(item), []);
+  const onReady = useCallback(() => setReady(true), []);
 
   const current = floors[floor];
   const shopHref = zoomed && current?.categorySlug ? `/shop?category=${current.categorySlug}` : "/shop";
+  const showIntro = !introDone && !reducedMotion;
 
   return (
-    <section className="relative h-[78svh] min-h-[520px] max-h-[860px] w-full overflow-hidden bg-[#d9d3c9] select-none">
+    <section
+      className="relative w-full overflow-hidden bg-[#0f0e0d] select-none"
+      style={{ height: `max(520px, calc(100svh - ${topOffset}px))` }}
+    >
       <div
         ref={wrap}
-        className="absolute inset-0 touch-pan-y cursor-grab active:cursor-grabbing"
+        className="absolute inset-0 touch-pan-y cursor-grab active:cursor-grabbing outline-none"
         tabIndex={0}
         aria-label={`3D view of the ${storeName} shop. Use left and right arrow keys to browse.`}
         onKeyDown={(e) => {
@@ -176,6 +189,7 @@ export function Shop3DHero({
           if (e.key === "ArrowRight") slide(1.6);
           if (e.key === "ArrowUp" && floor < floors.length - 1) goFloor(floor + 1);
           if (e.key === "ArrowDown" && floor > 0) goFloor(floor - 1);
+          if (e.key === "Escape") overview();
         }}
       >
         {webgl ? (
@@ -188,65 +202,73 @@ export function Shop3DHero({
             onHover={onHover}
             onSelect={onSelect}
             onFloor={onFloor}
+            onReady={onReady}
           />
         ) : (
           <div className="absolute inset-0 grid place-items-center p-8 text-center">
-            <p className="text-sm text-muted">Your browser can&apos;t show the 3D shop.</p>
+            <p className="text-sm text-white/70">Your browser can&apos;t show the 3D shop.</p>
           </div>
         )}
       </div>
 
-      {/* soft scrim so the headline stays readable over the scene */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-40 md:h-48 bg-gradient-to-b from-paper/90 via-paper/55 to-transparent" />
+      {/* welcome */}
+      {showIntro && (
+        <button
+          type="button"
+          onClick={skipIntro}
+          className={`absolute inset-0 z-10 grid place-items-center text-center cursor-pointer ${ready ? "welcome-curtain" : "bg-[#0f0e0d]"}`}
+          aria-label="Skip intro"
+        >
+          <span className={ready ? "welcome-in" : "opacity-0"}>
+            <span className="block eyebrow text-white/60">Welcome to</span>
+            <span className="mt-3 block font-serif text-6xl md:text-8xl text-[#f5efe4] tracking-tight">{storeName}</span>
+          </span>
+        </button>
+      )}
+      {!ready && webgl && (
+        <p className="absolute inset-0 grid place-items-center eyebrow text-white/40 animate-pulse">Opening the shop…</p>
+      )}
 
-      {/* headline */}
-      <div className="pointer-events-none absolute left-5 top-5 md:left-10 md:top-8 max-w-[60%]">
-        <p className="eyebrow text-ink/70">{zoomed && current ? `${floor + 1}F · ${current.label}` : storeName}</p>
-        {heroTitle && !zoomed && (
-          <h1 className="mt-2 font-serif text-2xl sm:text-3xl md:text-5xl leading-[1.05] text-ink">
-            {heroTitle}
-          </h1>
-        )}
+      <div className={`transition-opacity duration-700 ${introDone ? "opacity-100" : "pointer-events-none opacity-0"}`}>
+        {/* elevator panel: bottom row on phones, vertical on the right on desktop */}
+        <div className="absolute left-4 bottom-5 md:left-auto md:bottom-auto md:right-8 md:top-1/2 md:-translate-y-1/2 flex md:flex-col gap-1.5 rounded-full bg-paper/90 p-1.5 shadow-sm backdrop-blur">
+          {[...floors.keys()].reverse().map((i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => goFloor(i)}
+              aria-pressed={zoomed && floor === i}
+              className={`flex h-12 w-12 md:h-16 md:w-16 flex-col items-center justify-center rounded-full text-center transition-colors ${zoomed && floor === i ? "bg-ink text-paper" : "text-ink hover:bg-ink/10"}`}
+            >
+              <span className="text-sm font-medium leading-none">{i + 1}F</span>
+              <span className="mt-1 text-[8px] md:text-[9px] uppercase tracking-[0.12em] leading-none opacity-80 max-w-[46px] md:max-w-[52px] truncate">
+                {floors[i].label}
+              </span>
+            </button>
+          ))}
+          {zoomed && (
+            <button
+              type="button"
+              onClick={overview}
+              className="flex h-12 w-12 md:h-16 md:w-16 flex-col items-center justify-center rounded-full text-ink hover:bg-ink/10"
+              aria-label="Back to the whole shop"
+            >
+              <span className="text-base leading-none">⌂</span>
+              <span className="mt-1 text-[8px] md:text-[9px] uppercase tracking-[0.12em] leading-none opacity-80">All</span>
+            </button>
+          )}
+        </div>
+
+        {/* hint on the storefront view */}
         {!zoomed && (
-          <p className="mt-2 text-xs md:text-sm text-ink/70">
-            {floors.length > 1 ? "Pick a floor to step inside." : "Tap the shop to step inside."}
+          <p className="pointer-events-none absolute bottom-6 left-1/2 -translate-x-1/2 hidden md:block eyebrow text-ink/70 bg-paper/75 px-4 py-2 rounded-full backdrop-blur">
+            {floors.length > 1 ? "Choose a floor to step inside" : "Tap the shop to step inside"}
           </p>
         )}
-      </div>
 
-      {/* elevator panel: bottom row on phones, vertical on the right on desktop */}
-      <div className="absolute left-4 bottom-5 md:left-auto md:bottom-auto md:right-8 md:top-1/2 md:-translate-y-1/2 flex md:flex-col gap-1.5 rounded-full bg-paper/90 p-1.5 shadow-sm backdrop-blur">
-        {[...floors.keys()].reverse().map((i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => goFloor(i)}
-            aria-pressed={zoomed && floor === i}
-            className={`flex h-12 w-12 md:h-16 md:w-16 flex-col items-center justify-center rounded-full text-center transition-colors ${zoomed && floor === i ? "bg-ink text-paper" : "text-ink hover:bg-ink/10"}`}
-          >
-            <span className="text-sm font-medium leading-none">{i + 1}F</span>
-            <span className="mt-1 text-[8px] md:text-[9px] uppercase tracking-[0.12em] leading-none opacity-80 max-w-[46px] md:max-w-[52px] truncate">
-              {floors[i].label}
-            </span>
-          </button>
-        ))}
-        {zoomed && (
-          <button
-            type="button"
-            onClick={overview}
-            className="flex h-12 w-12 md:h-16 md:w-16 flex-col items-center justify-center rounded-full text-ink hover:bg-ink/10"
-            aria-label="Back to the whole shop"
-          >
-            <span className="text-base leading-none">⌂</span>
-            <span className="mt-1 text-[8px] md:text-[9px] uppercase tracking-[0.12em] leading-none opacity-80">All</span>
-          </button>
-        )}
-      </div>
-
-      {/* hovered piece */}
-      <div className="pointer-events-none absolute bottom-24 left-4 md:bottom-8 md:left-10">
+        {/* hovered piece */}
         {hovered && (
-          <div className="pointer-events-auto bg-paper/95 px-4 py-3 shadow-sm backdrop-blur fade-in">
+          <div className="absolute bottom-24 left-4 md:bottom-8 md:left-8 bg-paper/95 px-4 py-3 shadow-sm backdrop-blur fade-in">
             <p className="text-sm">{hovered.name}</p>
             {hovered.demo ? (
               <p className="text-xs text-muted">Sample piece · coming soon</p>
@@ -260,39 +282,36 @@ export function Shop3DHero({
             )}
           </div>
         )}
-      </div>
 
-      {/* slide controls */}
-      <div
-        className={`absolute bottom-5 right-4 md:right-auto md:left-1/2 md:-translate-x-1/2 md:bottom-8 flex items-center gap-2 md:gap-3 transition-opacity ${zoomed ? "opacity-100" : "pointer-events-none opacity-0"}`}
-      >
-        <button
-          type="button"
-          onClick={() => slide(-2.4)}
-          className="h-11 w-11 rounded-full bg-paper/90 text-lg shadow-sm backdrop-blur hover:bg-paper"
-          aria-label="Browse left"
+        {/* slide controls (inside a floor) */}
+        <div
+          className={`absolute bottom-5 right-4 md:right-auto md:left-1/2 md:-translate-x-1/2 md:bottom-8 flex items-center gap-2 md:gap-3 transition-opacity ${zoomed ? "opacity-100" : "pointer-events-none opacity-0"}`}
         >
-          ←
-        </button>
-        <span className="hidden md:block eyebrow text-ink/70 bg-paper/70 px-3 py-1.5 rounded-full backdrop-blur">
-          Drag to browse · tap a piece
-        </span>
-        <button
-          type="button"
-          onClick={() => slide(2.4)}
-          className="h-11 w-11 rounded-full bg-paper/90 text-lg shadow-sm backdrop-blur hover:bg-paper"
-          aria-label="Browse right"
-        >
-          →
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => slide(-2.4)}
+            className="h-11 w-11 rounded-full bg-paper/90 text-lg shadow-sm backdrop-blur hover:bg-paper"
+            aria-label="Browse left"
+          >
+            ←
+          </button>
+          <span className="hidden md:block eyebrow text-ink/70 bg-paper/70 px-3 py-1.5 rounded-full backdrop-blur">
+            Drag to browse · tap a piece
+          </span>
+          <button
+            type="button"
+            onClick={() => slide(2.4)}
+            className="h-11 w-11 rounded-full bg-paper/90 text-lg shadow-sm backdrop-blur hover:bg-paper"
+            aria-label="Browse right"
+          >
+            →
+          </button>
+        </div>
 
-      <Link
-        href={shopHref}
-        className="absolute md:bottom-8 md:right-8 btn btn-solid px-4 py-3 hidden md:inline-flex"
-      >
-        {zoomed ? `Shop ${current?.label ?? "all"}` : "Shop all"}
-      </Link>
+        <Link href={shopHref} className="absolute md:bottom-8 md:right-8 btn btn-solid px-4 py-3 hidden md:inline-flex">
+          {zoomed ? `Shop ${current?.label ?? "all"}` : "Shop all"}
+        </Link>
+      </div>
     </section>
   );
 }

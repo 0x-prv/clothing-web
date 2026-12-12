@@ -1,0 +1,73 @@
+/**
+ * Shop layout shared by the 3D scene and the hero UI.
+ * Kept free of three.js imports so the hero can use it without pulling three into the page bundle.
+ */
+
+export const FLOOR_H = 3.6; // floor-to-floor height (m)
+export const CEIL_H = 3.15; // inside ceiling height
+export const DEPTH = 7; // shop depth; the front (z = 0) is open
+export const RAIL_Y = 2.05; // height of the hanging rails
+export const BACK_Z = -DEPTH + 0.42; // back wall rail
+export const SPACING = 0.78; // face-out garments along a rail
+const SIDE_SPACING = 0.74;
+const SIDE_CAP = 4;
+const ROUND_CAP = 5;
+export const ROUND_R = 0.55;
+
+export type RackKind = "back" | "left" | "right" | "roundL" | "roundR";
+export type Placement = { rack: RackKind; x: number; z: number; rotY: number };
+
+export function shopWidth(floors: { items: unknown[] }[]) {
+  const n = Math.max(1, ...floors.map((f) => f.items.length));
+  return n <= 10 ? 12 : n <= 18 ? 13.5 : 15;
+}
+
+/** How far the camera can slide left/right when inside a floor. */
+export function slideLimit(width: number) {
+  return Math.max(0, width / 2 - 2.6);
+}
+
+export function roundCenters(width: number) {
+  return { left: -(width / 2 - 3.2), right: width / 2 - 3.2, z: -2.4 };
+}
+
+/** Spreads n pieces over the back wall, both side walls and two round racks — like a real store. */
+export function planFloor(n: number, width: number) {
+  const backCap = Math.floor((width - 4.6) / SPACING);
+  const back = Math.min(n, backCap, n <= 10 ? n : Math.max(8, Math.round(n * 0.4)));
+  let rest = n - back;
+  const left = Math.min(SIDE_CAP, Math.ceil(rest / 2));
+  const right = Math.min(SIDE_CAP, rest - left);
+  rest -= left + right;
+  const roundL = Math.min(ROUND_CAP, Math.ceil(rest / 2));
+  const roundR = Math.min(ROUND_CAP, rest - roundL);
+
+  const out: Placement[] = [];
+  for (let i = 0; i < back; i++) {
+    out.push({ rack: "back", x: -(back * SPACING) / 2 + SPACING * (i + 0.5), z: BACK_Z + 0.06, rotY: 0 });
+  }
+  const sideCenter = (-DEPTH + 1.3 + -2.7) / 2;
+  const side = (count: number, sign: -1 | 1, rack: RackKind) => {
+    for (let i = 0; i < count; i++) {
+      out.push({
+        rack,
+        x: sign * (width / 2 - 0.34),
+        z: sideCenter - (count * SIDE_SPACING) / 2 + SIDE_SPACING * (i + 0.5),
+        rotY: (-sign * Math.PI) / 2,
+      });
+    }
+  };
+  side(left, -1, "left");
+  side(right, 1, "right");
+  const rc = roundCenters(width);
+  const round = (count: number, cx: number, rack: RackKind) => {
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + 0.35;
+      out.push({ rack, x: cx + Math.sin(a) * ROUND_R, z: rc.z + Math.cos(a) * ROUND_R, rotY: a });
+    }
+  };
+  round(roundL, rc.left, "roundL");
+  round(roundR, rc.right, "roundR");
+
+  return { placements: out, counts: { back, left, right, roundL, roundR } };
+}

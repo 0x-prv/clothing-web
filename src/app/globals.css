@@ -115,3 +115,26 @@ body {
     }
   }
 }
+
+/* 3D shop welcome text: fade + rise in, hold, fade out (≈3 s) */
+@keyframes welcome {
+  0% { opacity: 0; transform: translateY(12px); letter-spacing: 0.02em; }
+  22% { opacity: 1; transform: none; }
+  72% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+.welcome-in {
+  display: block;
+  animation: welcome 3.2s ease both;
+}
+/* dark curtain behind the welcome text, lifting as the shop lights come on */
+@keyframes curtain {
+  0%, 35% { background-color: rgba(15, 14, 13, 0.92); }
+  100% { background-color: rgba(15, 14, 13, 0); }
+}
+.welcome-curtain {
+  animation: curtain 3.2s ease both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-in, .welcome-curtain { animation: none; }
+}

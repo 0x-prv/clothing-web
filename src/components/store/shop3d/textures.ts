@@ -108,73 +108,187 @@ export function makeTextTexture(
   return { texture: t, aspect: c.width / c.height };
 }
 
-/**
- * Garment outlines used when a piece has no photo (sample clothes, or a product
- * without images). Drawn in a 300×400 box, hanging down from the hanger at y = 0.
- */
-const OUTLINES: Record<string, (s: THREE.Shape) => void> = {
-  tee: (s) => {
-    s.moveTo(95, 60);
-    s.quadraticCurveTo(150, 85, 205, 60);
-    s.lineTo(270, 100);
-    s.lineTo(245, 150);
-    s.lineTo(215, 135);
-    s.lineTo(215, 360);
-    s.lineTo(85, 360);
-    s.lineTo(85, 135);
-    s.lineTo(55, 150);
-    s.lineTo(30, 100);
-  },
-  shirt: (s) => {
-    s.moveTo(110, 50);
-    s.lineTo(150, 75);
-    s.lineTo(190, 50);
-    s.lineTo(265, 95);
-    s.lineTo(275, 330);
-    s.lineTo(240, 335);
-    s.lineTo(225, 150);
-    s.lineTo(225, 380);
-    s.lineTo(75, 380);
-    s.lineTo(75, 150);
-    s.lineTo(60, 335);
-    s.lineTo(25, 330);
-    s.lineTo(35, 95);
-  },
-  pants: (s) => {
-    s.moveTo(80, 40);
-    s.lineTo(220, 40);
-    s.lineTo(235, 390);
-    s.lineTo(170, 390);
-    s.lineTo(150, 150);
-    s.lineTo(130, 390);
-    s.lineTo(65, 390);
-  },
-  dress: (s) => {
-    s.moveTo(115, 30);
-    s.lineTo(150, 55);
-    s.lineTo(185, 30);
-    s.lineTo(195, 120);
-    s.quadraticCurveTo(260, 300, 270, 390);
-    s.lineTo(30, 390);
-    s.quadraticCurveTo(40, 300, 105, 120);
-  },
+/** Garment outlines in a 300×400 box; the hanger hook sits at the top centre. */
+const OUTLINES: Record<string, string> = {
+  tee: "M96 62 Q150 88 204 62 L268 98 Q258 128 246 150 L216 138 L218 362 Q150 370 82 362 L84 138 L54 150 Q42 128 32 98 Z",
+  shirt:
+    "M112 52 L150 78 L188 52 L262 92 Q272 210 276 330 L242 336 L226 156 L228 382 Q150 390 72 382 L74 156 L58 336 L24 330 Q28 210 38 92 Z",
+  pants: "M82 42 L218 42 L222 70 L238 390 L172 392 L150 160 L128 392 L62 390 L78 70 Z",
+  dress: "M116 32 L150 58 L184 32 L194 118 Q198 132 204 140 Q262 290 272 392 Q150 404 28 392 Q38 290 96 140 Q102 132 106 118 Z",
 };
 
-const outlineCache = new Map<string, THREE.ShapeGeometry>();
+const textureCache = new Map<string, THREE.CanvasTexture>();
 
-/** Geometry for a garment outline, ~0.7 m wide, top at y = 0 (cached per kind). */
-export function garmentGeometry(kind: string = "tee") {
-  const key = OUTLINES[kind] ? kind : "tee";
-  const cached = outlineCache.get(key);
+function shade(hex: string, amount: number) {
+  const n = parseInt(hex.replace("#", ""), 16);
+  const r = Math.max(0, Math.min(255, ((n >> 16) & 255) + amount));
+  const g = Math.max(0, Math.min(255, ((n >> 8) & 255) + amount));
+  const b = Math.max(0, Math.min(255, (n & 255) + amount));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+/**
+ * A garment painted like fabric: soft volume shading, folds, seams, collar/buttons, hem,
+ * and a fine weave. Transparent outside the outline. Cached per kind + colour.
+ */
+export function makeGarmentTexture(kind: string = "tee", color = "#d8cfc0") {
+  const key = `${kind}|${color}`;
+  const cached = textureCache.get(key);
   if (cached) return cached;
-  const shape = new THREE.Shape();
-  OUTLINES[key](shape);
-  shape.closePath();
-  const geo = new THREE.ShapeGeometry(shape, 8);
-  const k = 0.7 / 300;
-  geo.translate(-150, 0, 0);
-  geo.scale(k, -k, 1); // SVG y points down
-  geo.computeBoundingBox();
-  outlineCache.set(key, geo);
-  return geo;
+
+  const S = 2;
+  const c = document.createElement("canvas");
+  c.width = 300 * S;
+  c.height = 400 * S;
+  const g = c.getContext("2d")!;
+  g.scale(S, S);
+  const outline = new Path2D(OUTLINES[kind] ?? OUTLINES.tee);
+
+  g.save();
+  g.clip(outline);
+  g.fillStyle = color;
+  g.fillRect(0, 0, 300, 400);
+
+  // body volume: darker towards the sides, a soft highlight down the middle
+  const vol = g.createLinearGradient(20, 0, 280, 0);
+  vol.addColorStop(0, "rgba(0,0,0,0.32)");
+  vol.addColorStop(0.22, "rgba(0,0,0,0.06)");
+  vol.addColorStop(0.48, "rgba(255,255,255,0.10)");
+  vol.addColorStop(0.78, "rgba(0,0,0,0.06)");
+  vol.addColorStop(1, "rgba(0,0,0,0.34)");
+  g.fillStyle = vol;
+  g.fillRect(0, 0, 300, 400);
+  const top = g.createLinearGradient(0, 0, 0, 400);
+  top.addColorStop(0, "rgba(255,255,255,0.12)");
+  top.addColorStop(0.55, "rgba(0,0,0,0)");
+  top.addColorStop(1, "rgba(0,0,0,0.20)");
+  g.fillStyle = top;
+  g.fillRect(0, 0, 300, 400);
+
+  // folds: soft dark creases with a highlight beside each
+  const folds: [number, number, number, number, number, number][] =
+    kind === "dress"
+      ? [
+          [130, 140, 112, 260, 92, 392],
+          [150, 140, 150, 270, 146, 396],
+          [170, 140, 190, 260, 212, 392],
+          [118, 150, 80, 280, 56, 390],
+          [182, 150, 222, 280, 246, 390],
+        ]
+      : kind === "pants"
+        ? [
+            [104, 80, 100, 230, 96, 388],
+            [196, 80, 200, 230, 204, 388],
+            [140, 90, 136, 170, 140, 200],
+          ]
+        : [
+            [118, 120, 112, 250, 116, 360],
+            [182, 120, 188, 250, 184, 360],
+            [148, 150, 154, 260, 150, 362],
+            [100, 200, 94, 300, 100, 362],
+          ];
+  g.filter = "blur(5px)";
+  g.lineCap = "round";
+  for (const [x1, y1, cx, cy, x2, y2] of folds) {
+    g.strokeStyle = "rgba(0,0,0,0.20)";
+    g.lineWidth = 7;
+    g.beginPath();
+    g.moveTo(x1, y1);
+    g.quadraticCurveTo(cx, cy, x2, y2);
+    g.stroke();
+    g.strokeStyle = "rgba(255,255,255,0.13)";
+    g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(x1 + 7, y1);
+    g.quadraticCurveTo(cx + 7, cy, x2 + 7, y2);
+    g.stroke();
+  }
+  g.filter = "none";
+
+  // construction details
+  g.strokeStyle = "rgba(0,0,0,0.28)";
+  g.lineWidth = 1.2;
+  const seam = (d: string) => g.stroke(new Path2D(d));
+  if (kind === "tee") {
+    g.fillStyle = shade(color, -60);
+    g.beginPath();
+    g.ellipse(150, 70, 30, 11, 0, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = "rgba(0,0,0,0.25)";
+    g.lineWidth = 3;
+    seam("M118 72 Q150 92 182 72");
+    g.lineWidth = 1.2;
+    seam("M70 120 L84 138");
+    seam("M230 120 L216 138");
+    seam("M236 108 Q246 128 238 146");
+    seam("M64 108 Q54 128 62 146");
+    seam("M84 352 Q150 360 216 352");
+  } else if (kind === "shirt") {
+    // collar
+    g.fillStyle = shade(color, 18);
+    g.fill(new Path2D("M112 52 L150 78 L136 100 L104 66 Z"));
+    g.fill(new Path2D("M188 52 L150 78 L164 100 L196 66 Z"));
+    g.fillStyle = shade(color, -55);
+    g.fill(new Path2D("M126 54 L150 74 L174 54 Q150 62 126 54 Z"));
+    seam("M112 52 L150 78 L136 100 L104 66 Z");
+    seam("M188 52 L150 78 L164 100 L196 66 Z");
+    // placket + buttons
+    seam("M146 78 L146 384");
+    seam("M154 78 L154 384");
+    g.fillStyle = shade(color, -35);
+    for (let y = 110; y < 380; y += 44) {
+      g.beginPath();
+      g.arc(150, y, 3.2, 0, Math.PI * 2);
+      g.fill();
+    }
+    seam("M74 156 L82 100");
+    seam("M226 156 L218 100");
+    seam("M60 316 L26 312");
+    seam("M240 316 L274 312");
+    seam("M74 372 Q150 382 226 372");
+  } else if (kind === "pants") {
+    g.fillStyle = shade(color, -22);
+    g.fillRect(78, 42, 144, 26);
+    seam("M80 68 L220 68");
+    g.fillStyle = shade(color, -40);
+    for (const x of [98, 126, 174, 202]) g.fillRect(x, 40, 5, 30);
+    seam("M150 68 Q156 110 150 150");
+    seam("M150 68 L150 158");
+    g.strokeStyle = "rgba(255,255,255,0.18)";
+    g.lineWidth = 1.5;
+    seam("M108 74 L98 388");
+    seam("M192 74 L202 388");
+    g.strokeStyle = "rgba(0,0,0,0.28)";
+    g.lineWidth = 1.2;
+    seam("M64 380 L128 382");
+    seam("M172 382 L236 380");
+    seam("M92 78 Q104 100 120 96");
+    seam("M208 78 Q196 100 180 96");
+  } else if (kind === "dress") {
+    g.fillStyle = shade(color, -55);
+    g.fill(new Path2D("M124 36 L150 60 L176 36 Q150 48 124 36 Z"));
+    seam("M104 132 Q150 142 196 132");
+    seam("M150 60 L150 132");
+    seam("M34 384 Q150 396 266 384");
+  }
+
+  // fine fabric weave
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 2200; i++) {
+    g.fillStyle = rand() > 0.5 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)";
+    g.fillRect(rand() * 300, rand() * 400, 1 + rand() * 2.5, 0.6);
+  }
+  g.restore();
+
+  // edge
+  g.strokeStyle = "rgba(0,0,0,0.30)";
+  g.lineWidth = 1.5;
+  g.stroke(outline);
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  textureCache.set(key, t);
+  return t;
 }

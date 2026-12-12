@@ -13,11 +13,20 @@ export default async function HomePage() {
   ]);
   const spotlight = featured.length ? featured : latest.slice(0, 4);
 
+  if (floors.length > 0) {
+    // header (64px) + announcement bar (~32px) sit above the full-screen shop
+    return (
+      <Shop3DHero
+        floors={floors}
+        storeName={s.store_name}
+        currency={s.currency}
+        topOffset={64 + (s.announcement ? 32 : 0)}
+      />
+    );
+  }
+
   return (
     <>
-      {floors.length > 0 ? (
-        <Shop3DHero floors={floors} storeName={s.store_name} heroTitle={s.hero_title} currency={s.currency} />
-      ) : (
       <section className="relative">
         <div className="mx-auto max-w-7xl px-5 md:px-8 pt-14 md:pt-24 pb-16 grid md:grid-cols-12 gap-10 items-end">
           <div className="md:col-span-6 fade-in">
@@ -48,7 +57,6 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
-      )}
 
       {/* Categories */}
       {categories.length > 0 && (

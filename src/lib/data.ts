@@ -192,12 +192,16 @@ export type ShopItem = {
 const DEMO_MEN: [string, GarmentKind][] = [
   ["Linen Shirt", "shirt"], ["Boxy Tee", "tee"], ["Pleated Trousers", "pants"], ["Oxford Shirt", "shirt"],
   ["Heavy Tee", "tee"], ["Straight Denim", "pants"], ["Overshirt", "shirt"], ["Pocket Tee", "tee"],
-  ["Cargo Pants", "pants"], ["Camp Collar Shirt", "shirt"],
+  ["Cargo Pants", "pants"], ["Camp Collar Shirt", "shirt"], ["Polo Knit", "tee"], ["Chinos", "pants"],
+  ["Flannel Shirt", "shirt"], ["Graphic Tee", "tee"], ["Work Pants", "pants"], ["Denim Shirt", "shirt"],
+  ["Ringer Tee", "tee"], ["Linen Trousers", "pants"], ["Resort Shirt", "shirt"], ["Waffle Tee", "tee"],
 ];
 const DEMO_WOMEN: [string, GarmentKind][] = [
   ["Slip Dress", "dress"], ["Poplin Top", "tee"], ["Wide Leg Pants", "pants"], ["Wrap Dress", "dress"],
   ["Linen Shirt", "shirt"], ["Midi Dress", "dress"], ["Ribbed Top", "tee"], ["Tailored Trousers", "pants"],
-  ["Satin Dress", "dress"], ["Cropped Tee", "tee"],
+  ["Satin Dress", "dress"], ["Cropped Tee", "tee"], ["Shirt Dress", "dress"], ["Oversized Shirt", "shirt"],
+  ["Maxi Dress", "dress"], ["Baby Tee", "tee"], ["Palazzo Pants", "pants"], ["Smock Dress", "dress"],
+  ["Silk Blouse", "shirt"], ["Sun Dress", "dress"], ["Knit Top", "tee"], ["Culottes", "pants"],
 ];
 
 function demoFloor(label: string, list: [string, GarmentKind][], prefix: string): ShopFloor {

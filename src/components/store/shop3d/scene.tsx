@@ -1,34 +1,60 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
 import type { ShopFloor, ShopItem } from "@/lib/data";
-import { garmentGeometry, makeTextTexture, makeTileTexture, makeWoodTexture } from "./textures";
+import { makeGarmentTexture, makeTextTexture, makeTileTexture, makeWoodTexture } from "./textures";
+import {
+  BACK_Z,
+  CEIL_H,
+  DEPTH,
+  FLOOR_H,
+  RAIL_Y,
+  ROUND_R,
+  SPACING,
+  planFloor,
+  roundCenters,
+  shopWidth,
+  type Placement,
+} from "./layout";
 
-// ---------------------------------------------------------------- layout
-export const FLOOR_H = 3.6; // floor-to-floor height
-const CEIL_H = 3.15; // inside ceiling height
-const DEPTH = 6.4; // shop depth (front is open at z = 0)
-const RAIL_Z = -2.7;
-const RAIL_Y = 2.05;
-const SPACING = 0.85;
-
-/** Camera target, mutated by the hero UI. zoom=false → whole storefront, true → close-up of one floor. */
-export type Rig = { x: number; floor: number; minX: number; maxX: number; zoom: boolean; width: number; levels: number };
-
-export function shopWidth(floors: ShopFloor[]) {
-  const most = Math.max(1, ...floors.map((f) => f.items.length));
-  return Math.max(12, most * SPACING + 6);
-}
+/** Camera target + intro state, mutated by the hero UI. */
+export type Rig = {
+  x: number;
+  floor: number;
+  minX: number;
+  maxX: number;
+  zoom: boolean;
+  width: number;
+  levels: number;
+  skipIntro: boolean;
+};
 
 const COLORS = {
   wall: "#efe9df",
   ceiling: "#d6cfc4",
   frame: "#1f1e1c",
   chrome: "#c9c9c9",
-  led: "#fff1d6",
+  wood: "#c8a982",
+};
+const LED = new THREE.Color("#fff1d6");
+const BG_DARK = new THREE.Color("#0f0e0d");
+const BG_LIGHT = new THREE.Color("#ebe7e0");
+
+// Shared uniforms: every garment reads the same clock and "wind" (camera movement)
+const CLOTH = { uTime: { value: 0 }, uWind: { value: 0 } };
+// Canvas-clock time of the first rendered frame; the intro starts there (-1 = not yet)
+const INTRO = { start: -1 };
+const introTime = (now: number) => (INTRO.start < 0 ? 0 : now - INTRO.start);
+
+// Intro: 0 = dark shop, 1 = all lights on
+const IntroCtx = createContext<{ power: React.RefObject<number>; led: THREE.MeshBasicMaterial } | null>(null);
+const useIntro = () => useContext(IntroCtx)!;
+const smooth = (a: number, b: number, t: number) => {
+  const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return x * x * (3 - 2 * x);
 };
 
 // ------------------------------------------------------------------ root
@@ -39,16 +65,17 @@ type SceneProps = {
   active: boolean;
   reducedMotion: boolean;
   onHover: (item: ShopItem | null) => void;
-  onSelect: (item: ShopItem, floor: number, index: number) => void;
+  onSelect: (item: ShopItem, floor: number, x: number) => void;
   onFloor: (index: number) => void;
+  onReady?: () => void;
 };
 
-function ShopCanvasInner({ floors, storeName, rig, active, reducedMotion, onHover, onSelect, onFloor }: SceneProps) {
+function ShopCanvasInner({ floors, storeName, rig, active, reducedMotion, onHover, onSelect, onFloor, onReady }: SceneProps) {
   return (
     <Canvas
       dpr={[1, 1.75]}
       frameloop={active ? "always" : "never"}
-      camera={{ fov: 42, near: 0.1, far: 80, position: [0, 1.7, 6] }}
+      camera={{ fov: 42, near: 0.1, far: 90, position: [0, 9, 34] }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
       onCreated={({ gl }) => {
         gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -56,10 +83,16 @@ function ShopCanvasInner({ floors, storeName, rig, active, reducedMotion, onHove
       }}
       onPointerMissed={() => onHover(null)}
     >
-      <color attach="background" args={["#d9d3c9"]} />
-      <fog attach="fog" args={["#d9d3c9", 26, 60]} />
-      <Mall floors={floors} storeName={storeName} reducedMotion={reducedMotion} onHover={onHover} onSelect={onSelect} onFloor={onFloor} />
-      <CameraRig rig={rig} />
+      <Shop
+        floors={floors}
+        storeName={storeName}
+        rig={rig}
+        reducedMotion={reducedMotion}
+        onHover={onHover}
+        onSelect={onSelect}
+        onFloor={onFloor}
+      />
+      <CameraRig rig={rig} reducedMotion={reducedMotion} onReady={onReady} />
       <Environment resolution={64} frames={1}>
         <Lightformer form="rect" intensity={2} position={[0, 5, 4]} scale={[12, 2, 1]} />
         <Lightformer form="rect" intensity={1} position={[-6, 2, 2]} rotation-y={Math.PI / 2} scale={[6, 2, 1]} />
@@ -72,119 +105,142 @@ function ShopCanvasInner({ floors, storeName, rig, active, reducedMotion, onHove
 export const ShopCanvas = memo(ShopCanvasInner);
 
 // ---------------------------------------------------------------- camera
-function CameraRig({ rig }: { rig: React.RefObject<Rig> }) {
-  const look = useRef(new THREE.Vector3());
+function CameraRig({
+  rig,
+  reducedMotion,
+  onReady,
+}: {
+  rig: React.RefObject<Rig>;
+  reducedMotion: boolean;
+  onReady?: () => void;
+}) {
+  const look = useRef(new THREE.Vector3(0, 3, -2));
+  useEffect(() => {
+    INTRO.start = -1; // a fresh canvas replays the intro
+  }, []);
   const goal = useRef(new THREE.Vector3());
+  const lastX = useRef(0);
 
   // R3F idiom: mutate the camera from the frame state, never during render
   useFrame((state, dt) => {
     const cam = state.camera as THREE.PerspectiveCamera;
+    const r = rig.current;
+    if (INTRO.start < 0) {
+      // the intro (and the welcome text) starts with the first frame actually on screen
+      INTRO.start = state.clock.elapsedTime;
+      onReady?.();
+    }
+    const t = introTime(state.clock.elapsedTime);
     const portrait = state.size.width / state.size.height < 1;
-    const fov = portrait ? 56 : 40;
-    if (cam.fov !== fov) {
-      cam.fov = fov;
+    const fov = r.zoom ? (portrait ? 62 : 54) : portrait ? 50 : 38;
+    if (Math.abs(cam.fov - fov) > 0.01) {
+      cam.fov += (fov - cam.fov) * Math.min(1, dt * 3);
       cam.updateProjectionMatrix();
     }
-    const r = rig.current;
-    const k = 1 - Math.exp(-dt * 2.6); // smooth, frame-rate independent
+
+    const intro = !r.skipIntro && !reducedMotion && t < 3.8;
+    const k = reducedMotion ? 1 : 1 - Math.exp(-dt * (intro ? 1.15 : 2.6));
+
     if (r.zoom) {
+      // step just inside the open storefront and face the back wall
       const y = r.floor * FLOOR_H;
-      cam.position.lerp(goal.current.set(r.x, y + 1.6, portrait ? 3.4 : 4.3), k);
-      look.current.lerp(goal.current.set(r.x, y + 1.42, RAIL_Z - 1), k);
+      // stand in the doorway; turn a little towards the side racks when sliding
+      cam.position.lerp(goal.current.set(r.x, y + 1.7, portrait ? 1.2 : 2.8), k);
+      look.current.lerp(goal.current.set(r.x * 1.35, y + 1.32, BACK_Z - 0.5), k);
     } else {
-      // pull back until the whole storefront (all floors + sign) fits on screen
-      const vHalf = THREE.MathUtils.degToRad(fov / 2);
+      // pull back until the whole storefront (all floors + sign) fits
+      const vHalf = THREE.MathUtils.degToRad(cam.fov / 2);
       const hHalf = Math.atan(Math.tan(vHalf) * (state.size.width / state.size.height));
-      const contentH = r.levels * FLOOR_H + 1.4;
-      const headroom = 2.2; // empty space at the top for the headline overlay
-      const needH = contentH + headroom;
-      // phones: show the middle of the shop instead of shrinking it to a dot
-      const needW = portrait ? Math.min(r.width, 7.5) : r.width + 1.5;
-      const dist = Math.max(needH / 2 / Math.tan(vHalf), needW / 2 / Math.tan(hHalf)) + 0.5;
-      const cy = contentH / 2 - 0.1 + headroom / 2;
-      cam.position.lerp(goal.current.set(0, cy + 0.4, Math.min(dist, 30)), k);
+      const contentH = r.levels * FLOOR_H + 1.3;
+      const needW = portrait ? Math.min(r.width, 8) : r.width + 1.6;
+      const dist = Math.max((contentH + 0.6) / 2 / Math.tan(vHalf), needW / 2 / Math.tan(hHalf)) + 0.4;
+      const cy = contentH / 2;
+      cam.position.lerp(goal.current.set(0, cy + 0.5, Math.min(dist, 34)), k);
       look.current.lerp(goal.current.set(0, cy, -2), k);
     }
     cam.lookAt(look.current);
+
+    // clothes sway more while the view is moving
+    const speed = Math.abs(cam.position.x - lastX.current) / Math.max(dt, 1e-3);
+    lastX.current = cam.position.x;
+    const wind = Math.min(1, speed * 0.22);
+    CLOTH.uWind.value += (wind - CLOTH.uWind.value) * Math.min(1, dt * (wind > CLOTH.uWind.value ? 6 : 1.2));
+    CLOTH.uTime.value = reducedMotion ? 0 : state.clock.elapsedTime;
   });
   return null;
 }
 
-// ------------------------------------------------------------------ mall
-function Mall({
+// ------------------------------------------------------------------ shop
+function Shop({
   floors,
   storeName,
+  rig,
   reducedMotion,
   onHover,
   onSelect,
   onFloor,
-}: Omit<SceneProps, "rig" | "active">) {
+}: Omit<SceneProps, "active" | "onReady">) {
   const W = shopWidth(floors);
   const levels = floors.length;
   const topY = levels * FLOOR_H;
+  const power = useRef(reducedMotion ? 1 : 0);
+  const led = useMemo(() => new THREE.MeshBasicMaterial({ color: LED.clone(), toneMapped: false }), []);
+  const ambient = useRef<THREE.AmbientLight>(null);
+  const hemi = useRef<THREE.HemisphereLight>(null);
+  const sun = useRef<THREE.DirectionalLight>(null);
+  const fog = useRef<THREE.Fog>(null);
+  const bg = useRef<THREE.Color>(null);
+
   const tile = useMemo(() => {
     const t = makeTileTexture();
-    t.repeat.set((W + 30) / 1.2, 16 / 1.2);
+    t.repeat.set((W + 40) / 1.2, 20 / 1.2);
     return t;
   }, [W]);
 
-  return (
-    <group>
-      <ambientLight intensity={0.45} color="#fff6ea" />
-      <hemisphereLight args={["#fffaf2", "#b9ad9c", 0.55]} />
-      {/* mall lighting falling on the shop front */}
-      <directionalLight position={[2, 8, 8]} intensity={0.6} color="#fff4e2" />
+  useEffect(() => () => led.dispose(), [led]);
 
-      {/* corridor floor (ground level) */}
-      <mesh rotation-x={-Math.PI / 2} position={[0, -0.001, 7]} receiveShadow>
-        <planeGeometry args={[W + 30, 16]} />
+  useFrame((state) => {
+    const t = introTime(state.clock.elapsedTime);
+    const p = reducedMotion || rig.current.skipIntro ? 1 : smooth(0.6, 3.0, t);
+    power.current = p;
+    led.color.copy(LED).multiplyScalar(smooth(0.6, 1.4, t) * 0.4 + p * 0.6);
+    if (ambient.current) ambient.current.intensity = 0.05 + 0.4 * p;
+    if (hemi.current) hemi.current.intensity = 0.05 + 0.5 * p;
+    if (sun.current) sun.current.intensity = 0.6 * p;
+    if (bg.current) bg.current.lerpColors(BG_DARK, BG_LIGHT, p);
+    if (fog.current) fog.current.color.lerpColors(BG_DARK, BG_LIGHT, p);
+  });
+
+  return (
+    <IntroCtx.Provider value={{ power, led }}>
+      <color ref={bg} attach="background" args={[BG_DARK.r, BG_DARK.g, BG_DARK.b]} />
+      <fog ref={fog} attach="fog" args={[BG_DARK, 30, 75]} />
+      <ambientLight ref={ambient} intensity={0.05} color="#fff6ea" />
+      <hemisphereLight ref={hemi} args={["#fffaf2", "#b9ad9c", 0.05]} />
+      <directionalLight ref={sun} position={[2, 8, 8]} intensity={0} color="#fff4e2" />
+
+      {/* polished floor in front of the shop */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, -0.001, 9]}>
+        <planeGeometry args={[W + 40, 20]} />
         <meshStandardMaterial map={tile} roughness={0.22} metalness={0.05} />
       </mesh>
 
-      {/* upper corridor walkway with glass railing, like a real mall atrium */}
-      {levels > 1 &&
-        Array.from({ length: levels - 1 }).map((_, i) => (
-          <group key={i} position={[0, (i + 1) * FLOOR_H, 0]}>
-            <mesh position={[0, -0.15, 1.5]}>
-              <boxGeometry args={[W + 30, 0.3, 3]} />
-              <meshStandardMaterial color="#e6e1d8" roughness={0.4} />
-            </mesh>
-            <mesh position={[0, 0.55, 3]}>
-              <boxGeometry args={[W + 30, 1.1, 0.02]} />
-              <meshPhysicalMaterial color="#dfeeee" transparent opacity={0.18} roughness={0.05} metalness={0} />
-            </mesh>
-            <mesh position={[0, 1.1, 3]}>
-              <boxGeometry args={[W + 30, 0.05, 0.08]} />
-              <meshStandardMaterial color={COLORS.chrome} metalness={0.9} roughness={0.25} />
-            </mesh>
-          </group>
-        ))}
-
-      {/* neighbouring shop fronts so it reads as a mall */}
-      {[-1, 1].map((side) =>
-        Array.from({ length: levels }).map((_, i) => (
-          <NeighbourShop key={`${side}-${i}`} x={side * (W / 2 + 4.6)} y={i * FLOOR_H} seed={i * 2 + (side > 0 ? 1 : 0)} />
-        )),
-      )}
-
-      {/* the shop: one storey per floor */}
       {floors.map((floor, i) => (
         <Storey
           key={floor.label + i}
           floor={floor}
           index={i}
           width={W}
-          reducedMotion={reducedMotion}
           onHover={onHover}
           onSelect={onSelect}
           onFloor={onFloor}
         />
       ))}
 
-      {/* front columns + slab edges */}
+      {/* building shell: side walls + slab edges between floors */}
       {[-1, 1].map((side) => (
-        <mesh key={side} position={[side * (W / 2 + 0.2), topY / 2, 0.1]}>
-          <boxGeometry args={[0.4, topY + 0.6, 0.5]} />
+        <mesh key={side} position={[side * (W / 2 + 0.23), topY / 2, -DEPTH / 2 + 0.1]}>
+          <boxGeometry args={[0.4, topY + 0.6, DEPTH + 0.4]} />
           <meshStandardMaterial color={COLORS.frame} roughness={0.5} />
         </mesh>
       ))}
@@ -195,48 +251,18 @@ function Mall({
         </mesh>
       ))}
 
-      {/* store sign fascia on top */}
       <StoreSign name={storeName} width={W} y={topY} />
-
-      {/* mall soffit above */}
-      <mesh position={[0, topY + 1.6, 2]}>
-        <boxGeometry args={[W + 30, 0.4, 8]} />
-        <meshStandardMaterial color="#cfc8bd" roughness={0.9} />
-      </mesh>
-    </group>
-  );
-}
-
-function NeighbourShop({ x, y, seed }: { x: number; y: number; seed: number }) {
-  const tones = ["#3a3733", "#5b524a", "#2f3438", "#6b5d50"];
-  const tone = tones[seed % tones.length];
-  return (
-    <group position={[x, y, 0]}>
-      {/* dimmed interior box */}
-      <mesh position={[0, CEIL_H / 2, -2]}>
-        <boxGeometry args={[8, CEIL_H, 4]} />
-        <meshStandardMaterial color={tone} roughness={0.9} side={THREE.BackSide} />
-      </mesh>
-      {/* glass front */}
-      <mesh position={[0, CEIL_H / 2, 0.01]}>
-        <planeGeometry args={[8, CEIL_H]} />
-        <meshPhysicalMaterial color="#cfdcdc" transparent opacity={0.35} roughness={0.1} />
-      </mesh>
-      {/* fascia + light strip */}
-      <mesh position={[0, CEIL_H + 0.2, 0.1]}>
-        <boxGeometry args={[8.2, 0.4, 0.3]} />
-        <meshStandardMaterial color="#24221f" />
-      </mesh>
-      <mesh position={[0, CEIL_H + 0.2, 0.26]}>
-        <planeGeometry args={[2.4, 0.08]} />
-        <meshBasicMaterial color={COLORS.led} toneMapped={false} />
-      </mesh>
-    </group>
+    </IntroCtx.Provider>
   );
 }
 
 function StoreSign({ name, width, y }: { name: string; width: number; y: number }) {
+  const { led, power } = useIntro();
   const tex = useFontTexture(name, { size: 160, color: "#f5efe4" });
+  const text = useRef<THREE.MeshBasicMaterial>(null);
+  useFrame(() => {
+    if (text.current) text.current.color.setScalar(0.15 + 0.85 * Math.min(1, power.current * 1.6));
+  });
   const h = 0.62;
   return (
     <group position={[0, y + 0.55, 0.12]}>
@@ -247,13 +273,11 @@ function StoreSign({ name, width, y }: { name: string; width: number; y: number 
       {tex && (
         <mesh position={[0, 0, 0.21]}>
           <planeGeometry args={[h * tex.aspect, h]} />
-          <meshBasicMaterial map={tex.texture} transparent toneMapped={false} />
+          <meshBasicMaterial ref={text} map={tex.texture} transparent toneMapped={false} />
         </mesh>
       )}
-      {/* warm light strip under the sign */}
-      <mesh position={[0, -0.56, 0.12]} rotation-x={Math.PI / 2}>
+      <mesh position={[0, -0.56, 0.12]} rotation-x={Math.PI / 2} material={led}>
         <planeGeometry args={[width, 0.05]} />
-        <meshBasicMaterial color={COLORS.led} toneMapped={false} />
       </mesh>
     </group>
   );
@@ -264,7 +288,6 @@ function Storey({
   floor,
   index,
   width: W,
-  reducedMotion,
   onHover,
   onSelect,
   onFloor,
@@ -272,20 +295,22 @@ function Storey({
   floor: ShopFloor;
   index: number;
   width: number;
-  reducedMotion: boolean;
   onHover: (item: ShopItem | null) => void;
-  onSelect: (item: ShopItem, floor: number, index: number) => void;
+  onSelect: (item: ShopItem, floor: number, x: number) => void;
   onFloor: (index: number) => void;
 }) {
+  const { led } = useIntro();
   const y0 = index * FLOOR_H;
   const wood = useMemo(() => {
     const t = makeWoodTexture();
     t.repeat.set(W / 3, DEPTH / 3);
     return t;
   }, [W]);
-  const railLen = floor.items.length * SPACING;
+  const plan = useMemo(() => planFloor(floor.items.length, W), [floor.items.length, W]);
   const label = useFontTexture(`${index + 1}F  ·  ${floor.label}`, { size: 110, color: "#2a2725" });
-  const spotCount = Math.min(6, Math.max(3, Math.round(W / 4)));
+  const rc = roundCenters(W);
+  const backLen = plan.counts.back * SPACING;
+  const sideZ = (-DEPTH + 1.3 - 2.7) / 2;
 
   return (
     <group
@@ -296,12 +321,11 @@ function Storey({
         onFloor(index);
       }}
     >
-      {/* floor */}
+      {/* floor, walls, ceiling */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.002, -DEPTH / 2]}>
         <planeGeometry args={[W, DEPTH]} />
         <meshStandardMaterial map={wood} roughness={0.55} />
       </mesh>
-      {/* back + side walls */}
       <mesh position={[0, CEIL_H / 2, -DEPTH]}>
         <planeGeometry args={[W, CEIL_H]} />
         <meshStandardMaterial color={COLORS.wall} roughness={0.95} />
@@ -312,140 +336,166 @@ function Storey({
           <meshStandardMaterial color={COLORS.wall} roughness={0.95} />
         </mesh>
       ))}
-      {/* vertical slat panels on the back wall */}
       {Array.from({ length: Math.floor(W / 0.5) }).map((_, i) => (
         <mesh key={i} position={[-W / 2 + 0.25 + i * 0.5, CEIL_H / 2, -DEPTH + 0.03]}>
           <boxGeometry args={[0.05, CEIL_H, 0.04]} />
           <meshStandardMaterial color="#e2d9cb" roughness={0.9} />
         </mesh>
       ))}
-      {/* ceiling */}
       <mesh rotation-x={Math.PI / 2} position={[0, CEIL_H, -DEPTH / 2]}>
         <planeGeometry args={[W, DEPTH]} />
-        <meshStandardMaterial color={COLORS.ceiling} roughness={0.9} />
+        <meshStandardMaterial color={COLORS.ceiling} emissive="#d9d2c6" emissiveIntensity={0.55} roughness={0.9} />
       </mesh>
-      {/* cove LED along the front and back of the ceiling */}
       {[-0.25, -DEPTH + 0.3].map((z) => (
-        <mesh key={z} position={[0, CEIL_H - 0.02, z]} rotation-x={Math.PI / 2}>
+        <mesh key={z} position={[0, CEIL_H - 0.02, z]} rotation-x={Math.PI / 2} material={led}>
           <planeGeometry args={[W - 0.4, 0.06]} />
-          <meshBasicMaterial color={COLORS.led} toneMapped={false} />
         </mesh>
       ))}
-
-      {/* floor name on the back wall */}
       {label && (
-        <mesh position={[0, CEIL_H - 0.6, -DEPTH + 0.06]}>
-          <planeGeometry args={[0.55 * label.aspect, 0.55]} />
+        <mesh position={[0, CEIL_H - 0.55, -DEPTH + 0.06]}>
+          <planeGeometry args={[0.5 * label.aspect, 0.5]} />
           <meshBasicMaterial map={label.texture} transparent />
         </mesh>
       )}
 
-      <WallShelves width={W} railLength={railLen} seed={index} />
+      {/* racks: back wall, both side walls, two round racks */}
+      {plan.counts.back > 0 && <WallRail axis="x" length={backLen + 0.5} position={[0, RAIL_Y, BACK_Z]} />}
+      {plan.counts.left > 0 && <WallRail axis="z" length={3.3} position={[-W / 2 + 0.3, RAIL_Y, sideZ]} />}
+      {plan.counts.right > 0 && <WallRail axis="z" length={3.3} position={[W / 2 - 0.3, RAIL_Y, sideZ]} />}
+      {plan.counts.roundL > 0 && <RoundRack position={[rc.left, 0, rc.z]} />}
+      {plan.counts.roundR > 0 && <RoundRack position={[rc.right, 0, rc.z]} />}
 
-      {/* track lighting */}
-      <TrackLights width={W} count={spotCount} />
+      {floor.items.map((item, i) => {
+        const p = plan.placements[i];
+        if (!p) return null;
+        return (
+          <Garment
+            key={item.id}
+            item={item}
+            placement={p}
+            phase={i * 1.37 + index * 0.6}
+            onHover={onHover}
+            onSelect={(it) => onSelect(it, index, p.x)}
+          />
+        );
+      })}
 
-      {/* clothes rail */}
-      <Rail length={Math.max(railLen + 0.6, 3)} />
-      {floor.items.map((item, i) => (
-        <Garment
-          key={item.id}
-          item={item}
-          position={[-railLen / 2 + SPACING * (i + 0.5), RAIL_Y, RAIL_Z]}
-          phase={i * 0.7 + index}
-          reducedMotion={reducedMotion}
-          onHover={onHover}
-          onSelect={(it) => onSelect(it, index, i)}
-        />
-      ))}
-
-      {/* decor */}
-      <Plant position={[-W / 2 + 0.6, 0, -0.8]} />
-      <Plant position={[W / 2 - 0.6, 0, -0.8]} />
-      <Mirror position={[W / 2 - 0.05, 0, -DEPTH / 2 - 0.6]} />
-      {index === 0 ? <Counter position={[-W / 2 + 1.9, 0, -1.3]} /> : <Bench position={[-W / 2 + 1.9, 0, -1.5]} />}
+      <WallShelves width={W} backLength={backLen} seed={index} />
+      <TrackLights width={W} floorIndex={index} sideZ={sideZ} />
+      <Plant position={[-W / 2 + 0.6, 0, -0.7]} />
+      <Plant position={[W / 2 - 0.6, 0, -0.7]} />
     </group>
   );
 }
 
-function TrackLights({ width, count }: { width: number; count: number }) {
-  const xs = Array.from({ length: count }, (_, i) => -width / 2 + ((i + 0.5) * width) / count);
+function TrackLights({ width, floorIndex, sideZ }: { width: number; floorIndex: number; sideZ: number }) {
+  const back = [-width / 4, 0, width / 4];
   return (
     <group>
-      <mesh position={[0, CEIL_H - 0.04, RAIL_Z + 1.3]}>
-        <boxGeometry args={[width - 0.6, 0.04, 0.05]} />
+      <mesh position={[0, CEIL_H - 0.04, BACK_Z + 1.8]}>
+        <boxGeometry args={[width - 0.8, 0.04, 0.05]} />
         <meshStandardMaterial color="#111" roughness={0.4} metalness={0.6} />
       </mesh>
-      {xs.map((x) => (
-        <TrackSpot key={x} x={x} />
+      {back.map((x, i) => (
+        <TrackSpot key={x} from={[x, CEIL_H - 0.25, BACK_Z + 1.8]} to={[x, 1.2, BACK_Z]} order={floorIndex * 5 + i} />
+      ))}
+      {[-1, 1].map((s, i) => (
+        <TrackSpot
+          key={s}
+          from={[s * (width / 2 - 1.7), CEIL_H - 0.25, sideZ]}
+          to={[s * (width / 2 - 0.3), 1.2, sideZ]}
+          order={floorIndex * 5 + 3 + i}
+        />
       ))}
     </group>
   );
 }
 
-function TrackSpot({ x }: { x: number }) {
+function TrackSpot({ from, to, order }: { from: [number, number, number]; to: [number, number, number]; order: number }) {
+  const { power, led } = useIntro();
   const light = useRef<THREE.SpotLight>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
+  const [fx, fy, fz] = from;
+  const [tx, ty, tz] = to;
   useEffect(() => {
-    target.position.set(x, 1.1, RAIL_Z);
+    target.position.set(tx, ty, tz);
     if (light.current) light.current.target = target;
-  }, [x, target]);
+  }, [tx, ty, tz, target]);
+  useFrame(() => {
+    // lights switch on one after another during the intro
+    const p = smooth(order * 0.06, order * 0.06 + 0.3, power.current);
+    if (light.current) light.current.intensity = 16 * p;
+  });
+  // point the fixture at its target
+  const dx = tx - fx;
+  const dy = ty - fy;
+  const dz = tz - fz;
+  const tilt = Math.atan2(dz, -dy);
+  const roll = -Math.atan2(dx, -dy);
   return (
     <group>
       <primitive object={target} />
-      {/* fixture */}
-      <mesh position={[x, CEIL_H - 0.18, RAIL_Z + 1.3]} rotation-x={0.6}>
-        <cylinderGeometry args={[0.06, 0.08, 0.22, 16]} />
-        <meshStandardMaterial color="#141414" metalness={0.7} roughness={0.35} />
-      </mesh>
-      <mesh position={[x, CEIL_H - 0.27, RAIL_Z + 1.24]} rotation-x={0.6 - Math.PI / 2}>
-        <circleGeometry args={[0.055, 16]} />
-        <meshBasicMaterial color="#fff7e6" toneMapped={false} />
-      </mesh>
-      <spotLight
-        ref={light}
-        position={[x, CEIL_H - 0.25, RAIL_Z + 1.2]}
-        angle={0.55}
-        penumbra={0.75}
-        intensity={14}
-        distance={7}
-        decay={1.6}
-        color="#ffe9c7"
-      />
+      <group position={from} rotation={[tilt, 0, roll]}>
+        <mesh position={[0, 0.08, 0]}>
+          <cylinderGeometry args={[0.06, 0.08, 0.22, 16]} />
+          <meshStandardMaterial color="#141414" metalness={0.7} roughness={0.35} />
+        </mesh>
+        <mesh position={[0, -0.035, 0]} rotation-x={Math.PI / 2} material={led}>
+          <circleGeometry args={[0.055, 16]} />
+        </mesh>
+      </group>
+      <spotLight ref={light} position={from} angle={0.6} penumbra={0.8} intensity={0} distance={7.5} decay={1.6} color="#ffe9c7" />
     </group>
   );
 }
 
-function Rail({ length }: { length: number }) {
-  const chrome = <meshStandardMaterial color={COLORS.chrome} metalness={0.95} roughness={0.2} />;
-  const posts = Math.max(2, Math.ceil(length / 3) + 1);
+const chrome = new THREE.MeshStandardMaterial({ color: COLORS.chrome, metalness: 0.95, roughness: 0.2 });
+
+/** Wall-mounted rail with brackets (back wall: along x, side walls: along z). */
+function WallRail({ axis, length, position }: { axis: "x" | "z"; length: number; position: [number, number, number] }) {
+  const brackets = Math.max(2, Math.ceil(length / 1.6) + 1);
+  const toWall = axis === "x" ? -1 : Math.sign(position[0]);
   return (
-    <group position={[0, 0, RAIL_Z]}>
-      <mesh position={[0, RAIL_Y, 0]} rotation-z={Math.PI / 2}>
+    <group position={position}>
+      <mesh rotation={axis === "x" ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0]} material={chrome}>
         <cylinderGeometry args={[0.016, 0.016, length, 12]} />
-        {chrome}
       </mesh>
-      {Array.from({ length: posts }).map((_, i) => {
-        const x = -length / 2 + (i * length) / (posts - 1);
+      {Array.from({ length: brackets }).map((_, i) => {
+        const along = -length / 2 + (i * length) / (brackets - 1);
+        const pos: [number, number, number] = axis === "x" ? [along, 0, toWall * 0.21] : [toWall * 0.15, 0, along];
         return (
-          <group key={i} position={[x, 0, 0]}>
-            <mesh position={[0, RAIL_Y / 2, 0]}>
-              <cylinderGeometry args={[0.018, 0.018, RAIL_Y, 12]} />
-              {chrome}
-            </mesh>
-            <mesh position={[0, 0.01, 0]}>
-              <cylinderGeometry args={[0.16, 0.16, 0.02, 24]} />
-              {chrome}
-            </mesh>
-          </group>
+          <mesh key={i} position={pos} material={chrome}>
+            <boxGeometry args={axis === "x" ? [0.02, 0.02, 0.42] : [0.3, 0.02, 0.02]} />
+          </mesh>
         );
       })}
     </group>
   );
 }
 
+function RoundRack({ position }: { position: [number, number, number] }) {
+  return (
+    <group position={position}>
+      <mesh position={[0, RAIL_Y, 0]} rotation-x={Math.PI / 2} material={chrome}>
+        <torusGeometry args={[ROUND_R, 0.014, 8, 48]} />
+      </mesh>
+      {[0, Math.PI / 2].map((r) => (
+        <mesh key={r} position={[0, RAIL_Y, 0]} rotation={[0, r, Math.PI / 2]} material={chrome}>
+          <cylinderGeometry args={[0.01, 0.01, ROUND_R * 2, 8]} />
+        </mesh>
+      ))}
+      <mesh position={[0, RAIL_Y / 2, 0]} material={chrome}>
+        <cylinderGeometry args={[0.022, 0.022, RAIL_Y, 12]} />
+      </mesh>
+      <mesh position={[0, 0.015, 0]} material={chrome}>
+        <cylinderGeometry args={[0.3, 0.32, 0.03, 32]} />
+      </mesh>
+    </group>
+  );
+}
+
 // --------------------------------------------------------------- garment
-const FABRICS = ["#d8cfc0", "#2d2d2d", "#8a7f6e", "#c9b8a3", "#55606b", "#ebe6dc", "#6f5a48", "#9aa39a"];
+const FABRICS = ["#d8cfc0", "#2d2d2d", "#8a7f6e", "#c9b8a3", "#55606b", "#ebe6dc", "#6f5a48", "#9aa39a", "#3f4a3c", "#a3473a"];
 
 function useProductTexture(url: string | null) {
   const [tex, setTex] = useState<THREE.Texture | null>(null);
@@ -466,7 +516,7 @@ function useProductTexture(url: string | null) {
       },
       undefined,
       () => {
-        /* fall back to the silhouette */
+        /* keep the painted garment */
       },
     );
     return () => {
@@ -477,89 +527,125 @@ function useProductTexture(url: string | null) {
   return url ? tex : null;
 }
 
+/** Cloth material: bends around the body and sways from the hanger (vertex shader). */
+function useClothMaterial(
+  map: THREE.Texture,
+  w: number,
+  h: number,
+  phase: number,
+  hover: React.RefObject<{ value: number }>,
+) {
+  const material = useMemo(() => {
+    const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 });
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = CLOTH.uTime;
+      shader.uniforms.uWind = CLOTH.uWind;
+      shader.uniforms.uHover = hover.current;
+      shader.uniforms.uPhase = { value: phase };
+      shader.uniforms.uHalfW = { value: w / 2 };
+      shader.uniforms.uH = { value: h };
+      shader.vertexShader =
+        "uniform float uTime; uniform float uWind; uniform float uHover; uniform float uPhase; uniform float uHalfW; uniform float uH;\n" +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+          float hang = clamp(-position.y / uH, 0.0, 1.0);
+          float h2 = hang * hang;
+          float edge = position.x / uHalfW;
+          // body volume: the sides wrap backwards like fabric over a torso
+          transformed.z -= edge * edge * 0.06 * (0.3 + 0.7 * hang);
+          // pendulum swing from the hanger, stronger with wind / hover
+          float amp = 0.035 + uWind * 0.18 + uHover * 0.06;
+          transformed.z += sin(uTime * 1.15 + uPhase) * amp * h2;
+          transformed.x += sin(uTime * 0.83 + uPhase * 1.7) * (0.012 + uWind * 0.05) * h2;
+          // soft ripples travelling through the cloth
+          transformed.z += sin(position.y * 9.0 + uTime * 2.3 + uPhase) * 0.008 * hang;
+          transformed.z += sin(position.x * 13.0 - uTime * 1.7 + uPhase) * 0.005 * hang;`,
+        );
+    };
+    m.customProgramCacheKey = () => "cloth-v1";
+    return m;
+  }, [map, w, h, phase, hover]);
+  useEffect(() => () => material.dispose(), [material]);
+  return material;
+}
+
 function Garment({
   item,
-  position,
+  placement,
   phase,
-  reducedMotion,
   onHover,
   onSelect,
 }: {
   item: ShopItem;
-  position: [number, number, number];
+  placement: Placement;
   phase: number;
-  reducedMotion: boolean;
   onHover: (item: ShopItem | null) => void;
   onSelect: (item: ShopItem) => void;
 }) {
   const group = useRef<THREE.Group>(null);
   const [hovered, setHovered] = useState(false);
-  const tex = useProductTexture(item.image);
-
-  const img = tex?.image as { width?: number; height?: number } | undefined;
-  const aspect = img?.width && img?.height ? img.height / img.width : item.kind === "pants" || item.kind === "dress" ? 1.45 : 1.3;
-  const w = 0.7;
-  const h = Math.min(1.25, Math.max(0.6, w * aspect));
+  const photo = useProductTexture(item.image);
   const fabric = FABRICS[Math.abs(hash(item.id)) % FABRICS.length];
+  const painted = useMemo(() => makeGarmentTexture(item.kind ?? "tee", fabric), [item.kind, fabric]);
+  const map = photo ?? painted;
 
-  useFrame((state, dt) => {
+  const img = photo?.image as { width?: number; height?: number } | undefined;
+  const w = 0.7;
+  const h = photo && img?.width && img?.height ? Math.min(1.3, Math.max(0.6, (w * img.height) / img.width)) : (w * 400) / 300;
+  const top = photo ? -0.06 : 0;
+  const geometry = useMemo(() => new THREE.PlaneGeometry(w, h, 12, 18).translate(0, -h / 2, 0), [h]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  const hover = useRef({ value: 0 });
+  const material = useClothMaterial(map, w, h, phase, hover);
+
+  useFrame((_, dt) => {
+    const hv = hover.current;
+    hv.value += ((hovered ? 1 : 0) - hv.value) * Math.min(1, dt * 6);
     const g = group.current;
     if (!g) return;
-    const t = state.clock.elapsedTime;
-    const sway = reducedMotion ? 0 : Math.sin(t * 0.9 + phase) * 0.035;
-    const targetRotY = hovered ? 0 : sway * 2;
-    g.rotation.y += (targetRotY - g.rotation.y) * Math.min(1, dt * 6);
-    g.rotation.z = reducedMotion ? 0 : Math.sin(t * 0.7 + phase) * 0.012;
-    const s = hovered ? 1.07 : 1;
-    g.scale.x += (s - g.scale.x) * Math.min(1, dt * 8);
-    g.scale.y = g.scale.z = g.scale.x;
-    const tz = hovered ? 0.18 : 0;
-    g.position.z += (position[2] + tz - g.position.z) * Math.min(1, dt * 8);
+    g.scale.setScalar(1 + hv.value * 0.05);
+    g.position.y = hv.value * 0.03;
   });
 
-  function over(e: ThreeEvent<PointerEvent>) {
-    e.stopPropagation();
-    setHovered(true);
-    onHover(item);
-    document.body.style.cursor = "pointer";
-  }
-  function out() {
-    setHovered(false);
-    document.body.style.cursor = "";
-  }
-  function click(e: ThreeEvent<MouseEvent>) {
-    e.stopPropagation();
-    if (e.delta > 6) return; // it was a drag, not a tap
-    onSelect(item);
-  }
-
   return (
-    <group ref={group} position={position} onPointerOver={over} onPointerOut={out} onClick={click}>
-      {/* hanger */}
-      <mesh position={[0, 0.045, 0]}>
-        <torusGeometry args={[0.03, 0.005, 6, 16, Math.PI * 1.4]} />
-        <meshStandardMaterial color="#b9b9b9" metalness={0.9} roughness={0.3} />
-      </mesh>
-      <mesh position={[0, -0.06, 0.004]}>
-        <boxGeometry args={[0.44, 0.02, 0.02]} />
-        <meshStandardMaterial color="#c8a982" roughness={0.6} />
-      </mesh>
-      {/* keys force separate meshes: R3F would otherwise reuse one and drop its geometry */}
-      {tex ? (
-        <mesh key="photo" position={[0, -0.07 - h / 2, 0.012]}>
-          <planeGeometry args={[w, h]} />
-          <meshStandardMaterial map={tex} transparent alphaTest={0.08} side={THREE.DoubleSide} roughness={0.85} />
+    <group position={[placement.x, RAIL_Y, placement.z]} rotation-y={placement.rotY}>
+      <group
+        ref={group}
+        onPointerOver={(e: ThreeEvent<PointerEvent>) => {
+          e.stopPropagation();
+          setHovered(true);
+          onHover(item);
+          document.body.style.cursor = "pointer";
+        }}
+        onPointerOut={() => {
+          setHovered(false);
+          document.body.style.cursor = "";
+        }}
+        onClick={(e: ThreeEvent<MouseEvent>) => {
+          e.stopPropagation();
+          if (e.delta > 6) return; // a drag, not a tap
+          onSelect(item);
+        }}
+      >
+        {/* hanger: hook + two wooden arms following the shoulders */}
+        <mesh position={[0, 0.05, 0]}>
+          <torusGeometry args={[0.03, 0.005, 6, 16, Math.PI * 1.4]} />
+          <meshStandardMaterial color="#b9b9b9" metalness={0.9} roughness={0.3} />
         </mesh>
-      ) : (
-        <mesh key="shape" geometry={garmentGeometry(item.kind)} position={[0, -0.1, 0.012]}>
-          <meshStandardMaterial color={fabric} roughness={0.9} side={THREE.DoubleSide} />
+        {[-1, 1].map((s) => (
+          <mesh key={s} position={[s * 0.1, -0.035, 0.004]} rotation-z={s * -0.42}>
+            <boxGeometry args={[0.24, 0.022, 0.024]} />
+            <meshStandardMaterial color={COLORS.wood} roughness={0.6} />
+          </mesh>
+        ))}
+        <mesh geometry={geometry} material={material} position={[0, top, 0.016]} />
+        {/* generous invisible hit area so it's easy to tap on phones */}
+        <mesh position={[0, top - h / 2, 0.03]} visible={false}>
+          <planeGeometry args={[w + 0.05, h + 0.2]} />
+          <meshBasicMaterial />
         </mesh>
-      )}
-      {/* generous invisible hit area so it's easy to tap on phones */}
-      <mesh position={[0, -0.07 - h / 2, 0.03]} visible={false}>
-        <planeGeometry args={[SPACING * 0.95, h + 0.2]} />
-        <meshBasicMaterial />
-      </mesh>
+      </group>
     </group>
   );
 }
@@ -571,22 +657,23 @@ function hash(s: string) {
 }
 
 // ----------------------------------------------------------------- decor
-function WallShelves({ width, railLength, seed }: { width: number; railLength: number; seed: number }) {
-  // floating shelves with folded clothes at both ends of the rail (never behind the hanging pieces)
-  const x = Math.min(width / 2 - 1.2, railLength / 2 + 1.45);
+function WallShelves({ width, backLength, seed }: { width: number; backLength: number; seed: number }) {
+  // folded stacks on the back wall, beside the hanging rail
+  const x = Math.min(width / 2 - 1.3, backLength / 2 + 1.1);
+  if (x < backLength / 2 + 0.75) return null;
   const stacks = [-1, 1].flatMap((side) => [0, 1, 2].map((row) => ({ x: side * x, y: 0.8 + row * 0.55, row, side })));
   return (
     <group position={[0, 0, -DEPTH + 0.22]}>
-      {stacks.map(({ x, y, row, side }) => (
-        <group key={`${side}${row}`} position={[x, y, 0]}>
+      {stacks.map(({ x: sx0, y, row, side }) => (
+        <group key={`${side}${row}`} position={[sx0, y, 0]}>
           <mesh>
-            <boxGeometry args={[1.5, 0.04, 0.36]} />
+            <boxGeometry args={[1.3, 0.04, 0.36]} />
             <meshStandardMaterial color="#c9b296" roughness={0.6} />
           </mesh>
-          {[-0.5, -0.1, 0.3, 0.6].map((sx, k) =>
+          {[-0.42, -0.05, 0.32].map((sx, k) =>
             Array.from({ length: 2 + ((k + row + seed) % 3) }).map((_, j) => (
               <mesh key={`${k}-${j}`} position={[sx, 0.045 + j * 0.06, 0]}>
-                <boxGeometry args={[0.34, 0.055, 0.28]} />
+                <boxGeometry args={[0.32, 0.055, 0.28]} />
                 <meshStandardMaterial color={FABRICS[(k * 3 + j + row + seed) % FABRICS.length]} roughness={0.95} />
               </mesh>
             )),
@@ -613,57 +700,6 @@ function Plant({ position }: { position: [number, number, number] }) {
         <mesh key={i} position={[x, y, z]}>
           <icosahedronGeometry args={[r, 1]} />
           <meshStandardMaterial color={i % 2 ? "#5d7350" : "#4b6142"} roughness={0.9} flatShading />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
-function Mirror({ position }: { position: [number, number, number] }) {
-  return (
-    <group position={position} rotation-y={-Math.PI / 2}>
-      <mesh position={[0, 1.05, 0]}>
-        <boxGeometry args={[0.8, 1.9, 0.04]} />
-        <meshStandardMaterial color="#1c1b19" roughness={0.4} />
-      </mesh>
-      <mesh position={[0, 1.05, 0.025]}>
-        <planeGeometry args={[0.7, 1.8]} />
-        <meshStandardMaterial color="#d3dada" metalness={0.55} roughness={0.12} />
-      </mesh>
-    </group>
-  );
-}
-
-function Counter({ position }: { position: [number, number, number] }) {
-  return (
-    <group position={position}>
-      <mesh position={[0, 0.5, 0]}>
-        <boxGeometry args={[1.8, 1, 0.6]} />
-        <meshStandardMaterial color="#d9cdbb" roughness={0.6} />
-      </mesh>
-      <mesh position={[0, 1.02, 0]}>
-        <boxGeometry args={[1.9, 0.05, 0.7]} />
-        <meshStandardMaterial color="#2a2826" roughness={0.3} />
-      </mesh>
-      <mesh position={[0.4, 1.15, -0.05]}>
-        <boxGeometry args={[0.3, 0.2, 0.22]} />
-        <meshStandardMaterial color="#1a1a1a" roughness={0.4} />
-      </mesh>
-    </group>
-  );
-}
-
-function Bench({ position }: { position: [number, number, number] }) {
-  return (
-    <group position={position}>
-      <mesh position={[0, 0.42, 0]}>
-        <boxGeometry args={[1.4, 0.12, 0.5]} />
-        <meshStandardMaterial color="#b89c7c" roughness={0.6} />
-      </mesh>
-      {[-0.55, 0.55].map((x) => (
-        <mesh key={x} position={[x, 0.18, 0]}>
-          <boxGeometry args={[0.06, 0.36, 0.42]} />
-          <meshStandardMaterial color="#1f1e1c" />
         </mesh>
       ))}
     </group>
