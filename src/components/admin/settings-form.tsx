@@ -25,13 +25,7 @@ export function SettingsForm({
           <Text name="store_name" label="Store name *" defaultValue={s.store_name} required />
           <Text name="tagline" label="Tagline" defaultValue={s.tagline} />
         </Grid>
-        <Grid>
-          <ImageField name="logo_url" label="Logo (optional — replaces the store name in the header)" value={s.logo_url} storeId={storeId} onBusy={setBusy} />
-          <div className="grid grid-cols-2 gap-4">
-            <Color name="primary_color" label="Text & buttons" defaultValue={s.primary_color} />
-            <Color name="background_color" label="Background" defaultValue={s.background_color} />
-          </div>
-        </Grid>
+        <ImageField name="logo_url" label="Logo (optional — replaces the store name in the header)" value={s.logo_url} storeId={storeId} onBusy={setBusy} />
       </Section>
 
       <Section title="Home page">
@@ -257,27 +251,6 @@ function Text({
         {label}
       </label>
       <input id={name} name={name} defaultValue={defaultValue ?? ""} className={inputCls} {...props} />
-    </div>
-  );
-}
-
-function Color({ name, label, defaultValue }: { name: string; label: string; defaultValue: string }) {
-  const [value, setValue] = useState(defaultValue);
-  return (
-    <div>
-      <label className={labelCls} htmlFor={name}>
-        {label}
-      </label>
-      <div className="flex items-center gap-2">
-        <input
-          type="color"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          className="h-9 w-10 cursor-pointer rounded border border-neutral-300"
-          aria-label={label}
-        />
-        <input id={name} name={name} value={value} onChange={(e) => setValue(e.target.value)} className={inputCls} />
-      </div>
     </div>
   );
 }

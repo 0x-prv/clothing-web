@@ -6,7 +6,7 @@ A minimalist e-commerce site for clothing brands, built to be deployed once per 
 - **Storefront:** home, shop with category filter, search and sort, product page with sizes and colors, bag, and checkout
 - **Checkout:** Cash on Delivery, or GCash/Maya with a QR code and an uploaded payment screenshot. Prices and stock are re-checked on the server, and stock is reserved in one database transaction.
 - **Customer accounts:** sign up, log in, order history, and saved contact details. Guest checkout also works.
-- **Admin dashboard (`/admin`):** overview (sales, pending orders, low stock), products (photos, sizes/colors/stock, price, sale price, visible/featured), categories, orders (view proof of payment, update status; cancelling restocks), **store settings** (name, logo, colors, hero, contact, socials, shipping fee, free-shipping minimum, payment methods), and team (add or remove admins)
+- **Admin dashboard (`/admin`):** overview (sales, pending orders, low stock), products (photos, sizes/colors/stock, price, sale price, visible/featured), categories, orders (view proof of payment, update status; cancelling restocks), **store settings** (name, logo, hero, contact, socials, shipping fee, free-shipping minimum, payment methods), and team (add or remove admins)
 
 Stack: **Next.js 16** (App Router, Cache Components) · **Supabase** (Postgres, Auth, Storage) · Tailwind CSS 4.
 
@@ -46,7 +46,7 @@ Stack: **Next.js 16** (App Router, Cache Components) · **Supabase** (Postgres, 
 3. Log in and open `/admin`. From now on, more admins can be added in **Store settings → Team**.
 
 ### 4. Brand it
-In **Admin → Store settings**, set the store name, logo, colors, hero text and image, contact details, shipping, and GCash/Maya details. Then add products.
+In **Admin → Store settings**, set the store name, logo, hero text and image, contact details, shipping, and GCash/Maya details. Then add products.
 
 ### 5. Set up the 3D shop
 1. In **Admin → Categories**, create the categories for the floors (e.g. `Men`, `Women`).
@@ -70,7 +70,7 @@ npm run dev                  # http://localhost:3000
 
 ## How things work
 
-- **White-label:** nothing brand-specific is in the code. Everything lives in the `store_settings` table and is edited from the admin.
+- **White-label:** nothing brand-specific is in the code. Everything lives in the `store_settings` table and is edited from the admin. The look is a fixed black & white theme for every store (colours are not editable).
 - **Caching:** public data (settings, products, categories) is cached and refreshed automatically when an admin saves, or when an order changes stock (`updateTag` in server actions).
 - **Security:** Row Level Security on every table. Customers only see their own orders and can never change their own role. Orders are created only through the `place_order()` database function, which only the server can call.
 - **Storage:** `product-images` and `store-assets` are public. `payment-proofs` is private, and admins view proofs through short-lived signed links.

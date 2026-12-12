@@ -13,26 +13,11 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export async function generateViewport(): Promise<Viewport> {
-  const s = await getSettings();
-  return { themeColor: s.background_color, viewportFit: "cover" };
-}
-
-const HEX = /^#[0-9a-fA-F]{3,8}$/;
-
-async function ThemeStyle() {
-  const s = await getSettings();
-  const ink = HEX.test(s.primary_color) ? s.primary_color : "#1a1a1a";
-  const paper = HEX.test(s.background_color) ? s.background_color : "#faf9f6";
-  return <style>{`:root{--ink:${ink};--paper:${paper};}`}</style>;
-}
+export const viewport: Viewport = { themeColor: "#faf9f6", viewportFit: "cover" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
-      <head>
-        <ThemeStyle />
-      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );

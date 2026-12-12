@@ -195,10 +195,6 @@ export async function updateOrder(_prev: FormState, fd: FormData): Promise<FormS
 
 export async function saveSettings(_prev: FormState, fd: FormData): Promise<FormState> {
   const { supabase } = await requireAdmin();
-  const hex = (key: string, fallback: string) => {
-    const v = str(fd, key, 9);
-    return /^#[0-9a-fA-F]{6}$/.test(v) ? v : fallback;
-  };
   const url = (key: string) => {
     const v = str(fd, key, 500);
     return v && isHttpUrl(v) ? v : null;
@@ -216,8 +212,6 @@ export async function saveSettings(_prev: FormState, fd: FormData): Promise<Form
     hero_subtitle: optStr(fd, "hero_subtitle", 300),
     logo_url: url("logo_url"),
     hero_image_url: url("hero_image_url"),
-    primary_color: hex("primary_color", "#1a1a1a"),
-    background_color: hex("background_color", "#faf9f6"),
     contact_email: optStr(fd, "contact_email", 160),
     contact_phone: optStr(fd, "contact_phone", 40),
     address: optStr(fd, "address", 300),

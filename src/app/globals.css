@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Brand colors come from Store Settings (see ThemeStyle in app/layout.tsx). */
+/* Fixed black & white theme (the same for every store). */
 :root {
   --paper: #faf9f6;
   --ink: #1a1a1a;
