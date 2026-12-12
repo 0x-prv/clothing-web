@@ -334,7 +334,16 @@ export function ProductForm({
         </Card>
 
         {state?.error && <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{state.error}</p>}
-        {state?.ok && <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{state.message}</p>}
+        {state?.ok && (
+          <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+            {state.message}{" "}
+            {product?.slug && (
+              <a href={`/product/${product.slug}`} target="_blank" rel="noreferrer" className="font-medium text-neutral-900 underline underline-offset-4">
+                See it on your website ↗
+              </a>
+            )}
+          </p>
+        )}
 
         <button type="submit" disabled={pending || uploading > 0} className={`${btnPrimary} w-full`}>
           {pending ? "Saving…" : uploading > 0 ? "Uploading photos…" : product ? "Save changes" : "Create product"}

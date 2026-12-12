@@ -7,7 +7,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { STORE_ID, TAGS } from "@/lib/data";
 import { ORDER_STATUSES, PAYMENT_STATUSES, slugify } from "@/lib/format";
 
-export type FormState = { ok?: boolean; error?: string; message?: string } | null;
+export type FormState = { ok?: boolean; error?: string; message?: string; savedAt?: number } | null;
 
 const str = (fd: FormData, key: string, max = 500) => String(fd.get(key) ?? "").trim().slice(0, max);
 const optStr = (fd: FormData, key: string, max = 500) => str(fd, key, max) || null;
@@ -208,7 +208,7 @@ async function updateSettings(row: Record<string, unknown>): Promise<FormState> 
     };
   }
   updateTag(TAGS.settings);
-  return { ok: true, message: "Saved. Your store is updated." };
+  return { ok: true, message: "Saved. Your store is updated.", savedAt: Date.now() };
 }
 
 export async function saveStoreInfo(_prev: FormState, fd: FormData): Promise<FormState> {

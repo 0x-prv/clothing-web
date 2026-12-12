@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Check, ImagePlus, Loader2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Check, ExternalLink, Eye, ImagePlus, Loader2, X } from "lucide-react";
 import type { FormState } from "@/app/admin/actions";
 import { btnPrimary, btnSecondary, helpCls, inputCls, labelCls } from "./ui";
 import { uploadPublicImage } from "./upload";
@@ -211,23 +211,80 @@ export function ImageField({
   );
 }
 
-/** Sticky bar at the bottom of a settings form with the save button and the result. */
-export function SaveBar({ state, pending, busy = 0 }: { state: FormState; pending: boolean; busy?: number }) {
+/**
+ * Sticky bar at the bottom of a settings form: save button, result, a link to the live site,
+ * and a live preview panel that reloads by itself after every save.
+ */
+export function SaveBar({
+  state,
+  pending,
+  busy = 0,
+  previewHref = "/",
+}: {
+  state: FormState;
+  pending: boolean;
+  busy?: number;
+  previewHref?: string;
+}) {
+  const [preview, setPreview] = useState(false);
   return (
-    <div className="sticky bottom-4 z-10 mt-8">
-      <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-neutral-200 bg-white/95 px-5 py-3.5 shadow-[0_8px_30px_rgba(0,0,0,0.08)] backdrop-blur">
-        <button type="submit" disabled={pending || busy > 0} className={btnPrimary}>
-          {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          {pending ? "Saving…" : busy > 0 ? "Uploading picture…" : "Save changes"}
-        </button>
-        {state?.error && <p className="text-sm text-rose-600">{state.error}</p>}
-        {state?.ok && !pending && (
-          <p className="inline-flex items-center gap-1.5 text-sm text-emerald-700">
-            <Check className="h-4 w-4" /> {state.message ?? "Saved"}
-          </p>
-        )}
+    <>
+      <div className="sticky bottom-4 z-10 mt-8">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-neutral-200 bg-white/95 px-5 py-3.5 shadow-[0_8px_30px_rgba(0,0,0,0.08)] backdrop-blur">
+          <button type="submit" disabled={pending || busy > 0} className={btnPrimary}>
+            {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {pending ? "Saving…" : busy > 0 ? "Uploading picture…" : "Save changes"}
+          </button>
+          {state?.error && <p className="text-sm text-rose-600">{state.error}</p>}
+          {state?.ok && !pending && (
+            <p className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-emerald-700">
+              <span className="inline-flex items-center gap-1.5">
+                <Check className="h-4 w-4" /> {state.message ?? "Saved"}
+              </span>
+              <a href={previewHref} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-neutral-900 underline underline-offset-4">
+                See it on your website <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </p>
+          )}
+          <button type="button" onClick={() => setPreview((v) => !v)} className={`${btnSecondary} ml-auto`}>
+            <Eye className="h-4 w-4" /> {preview ? "Hide preview" : "Preview"}
+          </button>
+        </div>
       </div>
-    </div>
+      {preview && <PreviewPanel href={previewHref} version={state?.savedAt ?? 0} onClose={() => setPreview(false)} />}
+    </>
+  );
+}
+
+/** Phone-sized live view of the website, docked to the right. Reloads when `version` changes. */
+function PreviewPanel({ href, version, onClose }: { href: string; version: number; onClose: () => void }) {
+  // make room for the panel so it doesn't cover the form (see `[.preview-open_&]` in the admin layout)
+  useEffect(() => {
+    document.body.classList.add("preview-open");
+    return () => document.body.classList.remove("preview-open");
+  }, []);
+  return (
+    <aside className="fixed inset-y-0 right-0 z-40 flex w-full max-w-[440px] flex-col border-l border-neutral-200 bg-[#f6f6f4] shadow-2xl">
+      <div className="flex items-center justify-between border-b border-neutral-200 bg-white px-5 py-3.5">
+        <div>
+          <p className="text-sm font-semibold">Live preview</p>
+          <p className="text-xs text-neutral-500">Updates every time you save</p>
+        </div>
+        <div className="flex items-center gap-1">
+          <a href={href} target="_blank" rel="noreferrer" className="rounded-lg p-2 text-neutral-600 hover:bg-neutral-100" aria-label="Open the website in a new tab">
+            <ExternalLink className="h-4 w-4" />
+          </a>
+          <button type="button" onClick={onClose} className="rounded-lg p-2 text-neutral-600 hover:bg-neutral-100" aria-label="Close preview">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+      <div className="flex flex-1 items-start justify-center overflow-hidden p-5">
+        <div className="h-full w-[390px] max-w-full overflow-hidden rounded-[28px] border-[6px] border-neutral-900 bg-white shadow-lg">
+          <iframe key={version} src={href} title="Website preview" className="h-full w-full" />
+        </div>
+      </div>
+    </aside>
   );
 }
 

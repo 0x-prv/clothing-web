@@ -27,7 +27,7 @@ async function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       <AdminSidebar storeName={settings.store_name} email={profile.email} pending={count ?? 0} />
-      <main className="lg:pl-64">
+      <main className="lg:pl-64 transition-[padding] duration-300 lg:[.preview-open_&]:pr-[440px]">
         <div className="mx-auto max-w-6xl px-5 py-8 md:px-10 md:py-10">{children}</div>
       </main>
     </>
