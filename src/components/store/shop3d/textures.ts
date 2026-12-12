@@ -108,21 +108,73 @@ export function makeTextTexture(
   return { texture: t, aspect: c.width / c.height };
 }
 
-/** Simple shirt outline used when a product has no photo (or it fails to load). */
-export function makeShirtShape() {
-  const s = new THREE.Shape();
-  s.moveTo(-0.12, 0.42);
-  s.quadraticCurveTo(0, 0.34, 0.12, 0.42);
-  s.lineTo(0.3, 0.33);
-  s.lineTo(0.4, 0.1);
-  s.lineTo(0.28, 0.05);
-  s.lineTo(0.23, 0.16);
-  s.lineTo(0.23, -0.45);
-  s.lineTo(-0.23, -0.45);
-  s.lineTo(-0.23, 0.16);
-  s.lineTo(-0.28, 0.05);
-  s.lineTo(-0.4, 0.1);
-  s.lineTo(-0.3, 0.33);
-  s.closePath();
-  return s;
+/**
+ * Garment outlines used when a piece has no photo (sample clothes, or a product
+ * without images). Drawn in a 300×400 box, hanging down from the hanger at y = 0.
+ */
+const OUTLINES: Record<string, (s: THREE.Shape) => void> = {
+  tee: (s) => {
+    s.moveTo(95, 60);
+    s.quadraticCurveTo(150, 85, 205, 60);
+    s.lineTo(270, 100);
+    s.lineTo(245, 150);
+    s.lineTo(215, 135);
+    s.lineTo(215, 360);
+    s.lineTo(85, 360);
+    s.lineTo(85, 135);
+    s.lineTo(55, 150);
+    s.lineTo(30, 100);
+  },
+  shirt: (s) => {
+    s.moveTo(110, 50);
+    s.lineTo(150, 75);
+    s.lineTo(190, 50);
+    s.lineTo(265, 95);
+    s.lineTo(275, 330);
+    s.lineTo(240, 335);
+    s.lineTo(225, 150);
+    s.lineTo(225, 380);
+    s.lineTo(75, 380);
+    s.lineTo(75, 150);
+    s.lineTo(60, 335);
+    s.lineTo(25, 330);
+    s.lineTo(35, 95);
+  },
+  pants: (s) => {
+    s.moveTo(80, 40);
+    s.lineTo(220, 40);
+    s.lineTo(235, 390);
+    s.lineTo(170, 390);
+    s.lineTo(150, 150);
+    s.lineTo(130, 390);
+    s.lineTo(65, 390);
+  },
+  dress: (s) => {
+    s.moveTo(115, 30);
+    s.lineTo(150, 55);
+    s.lineTo(185, 30);
+    s.lineTo(195, 120);
+    s.quadraticCurveTo(260, 300, 270, 390);
+    s.lineTo(30, 390);
+    s.quadraticCurveTo(40, 300, 105, 120);
+  },
+};
+
+const outlineCache = new Map<string, THREE.ShapeGeometry>();
+
+/** Geometry for a garment outline, ~0.7 m wide, top at y = 0 (cached per kind). */
+export function garmentGeometry(kind: string = "tee") {
+  const key = OUTLINES[kind] ? kind : "tee";
+  const cached = outlineCache.get(key);
+  if (cached) return cached;
+  const shape = new THREE.Shape();
+  OUTLINES[key](shape);
+  shape.closePath();
+  const geo = new THREE.ShapeGeometry(shape, 8);
+  const k = 0.7 / 300;
+  geo.translate(-150, 0, 0);
+  geo.scale(k, -k, 1); // SVG y points down
+  geo.computeBoundingBox();
+  outlineCache.set(key, geo);
+  return geo;
 }

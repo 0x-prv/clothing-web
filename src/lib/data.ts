@@ -176,7 +176,45 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
 
 // ------------------------------------------------------------- 3D shop hero
 
-export type ShopItem = { id: string; slug: string; name: string; price: number; image: string | null };
+export type GarmentKind = "tee" | "shirt" | "pants" | "dress";
+export type ShopItem = {
+  id: string;
+  slug: string;
+  name: string;
+  price: number;
+  image: string | null;
+  /** Shape drawn when there's no photo */
+  kind?: GarmentKind;
+  /** Sample piece shown while the store has no products yet */
+  demo?: boolean;
+};
+
+const DEMO_MEN: [string, GarmentKind][] = [
+  ["Linen Shirt", "shirt"], ["Boxy Tee", "tee"], ["Pleated Trousers", "pants"], ["Oxford Shirt", "shirt"],
+  ["Heavy Tee", "tee"], ["Straight Denim", "pants"], ["Overshirt", "shirt"], ["Pocket Tee", "tee"],
+  ["Cargo Pants", "pants"], ["Camp Collar Shirt", "shirt"],
+];
+const DEMO_WOMEN: [string, GarmentKind][] = [
+  ["Slip Dress", "dress"], ["Poplin Top", "tee"], ["Wide Leg Pants", "pants"], ["Wrap Dress", "dress"],
+  ["Linen Shirt", "shirt"], ["Midi Dress", "dress"], ["Ribbed Top", "tee"], ["Tailored Trousers", "pants"],
+  ["Satin Dress", "dress"], ["Cropped Tee", "tee"],
+];
+
+function demoFloor(label: string, list: [string, GarmentKind][], prefix: string): ShopFloor {
+  return {
+    label,
+    categorySlug: null,
+    items: list.map(([name, kind], i) => ({
+      id: `demo-${prefix}-${i}`,
+      slug: "",
+      name,
+      price: 0,
+      image: null,
+      kind,
+      demo: true,
+    })),
+  };
+}
 export type ShopFloor = { label: string; categorySlug: string | null; items: ShopItem[] };
 
 const MAX_ITEMS_PER_FLOOR = 24;
@@ -191,6 +229,11 @@ export async function getShopFloors(): Promise<ShopFloor[]> {
   cacheTag(TAGS.settings, TAGS.catalog);
   const [settings, categories] = await Promise.all([getSettings(), getCategories()]);
   if (!settings.shop3d_enabled) return [];
+  // No products yet → show the shop with sample clothes so it never looks empty
+  const demo = () => [
+    demoFloor(settings.floor1_label || "Men", DEMO_MEN, "m"),
+    demoFloor(settings.floor2_label || "Women", DEMO_WOMEN, "w"),
+  ];
 
   const configured = [
     { label: settings.floor1_label, id: settings.floor1_category_id },
@@ -200,7 +243,7 @@ export async function getShopFloors(): Promise<ShopFloor[]> {
   if (!configured.length) {
     // Not set up yet → one floor with the newest pieces
     const items = (await getProducts({ limit: MAX_ITEMS_PER_FLOOR })).map(toShopItem);
-    return items.length ? [{ label: "New in", categorySlug: null, items }] : [];
+    return items.length ? [{ label: "New in", categorySlug: null, items }] : demo();
   }
 
   const floors = await Promise.all(
@@ -211,5 +254,6 @@ export async function getShopFloors(): Promise<ShopFloor[]> {
       return { label: f.label || cat.name, categorySlug: cat.slug, items };
     }),
   );
-  return floors.filter((f): f is ShopFloor => !!f && f.items.length > 0);
+  const real = floors.filter((f): f is ShopFloor => !!f && f.items.length > 0);
+  return real.length ? real : demo();
 }

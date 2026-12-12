@@ -148,6 +148,7 @@ export function Shop3DHero({
         rig.current.x = Math.max(rig.current.minX, Math.min(rig.current.maxX, x));
         return;
       }
+      if (item.demo) return; // sample piece: nothing to open yet
       router.push(`/product/${item.slug}`);
     },
     [router, goFloor, floors],
@@ -247,10 +248,16 @@ export function Shop3DHero({
         {hovered && (
           <div className="pointer-events-auto bg-paper/95 px-4 py-3 shadow-sm backdrop-blur fade-in">
             <p className="text-sm">{hovered.name}</p>
-            <p className="text-sm tabular-nums text-muted">{formatMoney(hovered.price, currency)}</p>
-            <Link href={`/product/${hovered.slug}`} className="mt-1 inline-block eyebrow underline underline-offset-4">
-              View piece
-            </Link>
+            {hovered.demo ? (
+              <p className="text-xs text-muted">Sample piece · coming soon</p>
+            ) : (
+              <>
+                <p className="text-sm tabular-nums text-muted">{formatMoney(hovered.price, currency)}</p>
+                <Link href={`/product/${hovered.slug}`} className="mt-1 inline-block eyebrow underline underline-offset-4">
+                  View piece
+                </Link>
+              </>
+            )}
           </div>
         )}
       </div>

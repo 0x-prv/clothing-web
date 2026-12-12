@@ -5,7 +5,7 @@ import { Canvas, useFrame, type ThreeEvent } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
 import * as THREE from "three";
 import type { ShopFloor, ShopItem } from "@/lib/data";
-import { makeShirtShape, makeTextTexture, makeTileTexture, makeWoodTexture } from "./textures";
+import { garmentGeometry, makeTextTexture, makeTileTexture, makeWoodTexture } from "./textures";
 
 // ---------------------------------------------------------------- layout
 export const FLOOR_H = 3.6; // floor-to-floor height
@@ -445,7 +445,6 @@ function Rail({ length }: { length: number }) {
 }
 
 // --------------------------------------------------------------- garment
-const shirtGeometry = typeof window === "undefined" ? null : new THREE.ShapeGeometry(makeShirtShape(), 6);
 const FABRICS = ["#d8cfc0", "#2d2d2d", "#8a7f6e", "#c9b8a3", "#55606b", "#ebe6dc", "#6f5a48", "#9aa39a"];
 
 function useProductTexture(url: string | null) {
@@ -498,7 +497,7 @@ function Garment({
   const tex = useProductTexture(item.image);
 
   const img = tex?.image as { width?: number; height?: number } | undefined;
-  const aspect = img?.width && img?.height ? img.height / img.width : 1.3;
+  const aspect = img?.width && img?.height ? img.height / img.width : item.kind === "pants" || item.kind === "dress" ? 1.45 : 1.3;
   const w = 0.7;
   const h = Math.min(1.25, Math.max(0.6, w * aspect));
   const fabric = FABRICS[Math.abs(hash(item.id)) % FABRICS.length];
@@ -552,11 +551,9 @@ function Garment({
           <meshStandardMaterial map={tex} transparent alphaTest={0.08} side={THREE.DoubleSide} roughness={0.85} />
         </mesh>
       ) : (
-        shirtGeometry && (
-          <mesh key="shape" geometry={shirtGeometry} position={[0, -0.5, 0.012]} scale={1.15}>
-            <meshStandardMaterial color={fabric} roughness={0.9} side={THREE.DoubleSide} />
-          </mesh>
-        )
+        <mesh key="shape" geometry={garmentGeometry(item.kind)} position={[0, -0.1, 0.012]}>
+          <meshStandardMaterial color={fabric} roughness={0.9} side={THREE.DoubleSide} />
+        </mesh>
       )}
       {/* generous invisible hit area so it's easy to tap on phones */}
       <mesh position={[0, -0.07 - h / 2, 0.03]} visible={false}>

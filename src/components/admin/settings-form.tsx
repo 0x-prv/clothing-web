@@ -44,7 +44,8 @@ export function SettingsForm({
       <Section title="3D shop (home page hero)">
         <Check name="shop3d_enabled" label="Show the 3D shop on the home page" defaultChecked={s.shop3d_enabled} />
         <p className="text-xs text-neutral-500">
-          Each floor shows the products of one category. Tip: photos with a transparent background (PNG) look best on the racks.
+          Each floor shows the products of one category. Until a floor has products, the shop shows sample clothes. Tip: photos
+          with a transparent background (PNG) look best on the racks.
         </p>
         <Floor n={1} label={s.floor1_label} categoryId={s.floor1_category_id} categories={categories} />
         <Floor n={2} label={s.floor2_label} categoryId={s.floor2_category_id} categories={categories} />
