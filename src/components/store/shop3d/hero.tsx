@@ -35,11 +35,13 @@ export function Shop3DHero({
   floors: ShopFloor[];
   storeName: string;
   currency: string;
-  /** Height of the header above the hero, so the shop fills the rest of the screen */
+  /** Best guess of the header height (used until the real one is measured) */
   topOffset: number;
 }) {
   const router = useRouter();
+  const section = useRef<HTMLElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
+  const [top, setTop] = useState(topOffset);
   const [floor, setFloor] = useState(0);
   const [zoomed, setZoomed] = useState(false);
   const [hovered, setHovered] = useState<ShopItem | null>(null);
@@ -64,6 +66,20 @@ export function Shop3DHero({
     levels: floors.length,
     skipIntro: false,
   });
+
+  // Fill exactly the screen below the header/announcement bar: measure where the hero starts
+  useEffect(() => {
+    const el = section.current;
+    if (!el) return;
+    const measure = () => setTop(Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY)));
+    const ro = new ResizeObserver(measure); // fires once right away, then on any layout change
+    ro.observe(document.body);
+    window.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
 
   // Welcome animation: text over the dark shop while the lights come on
   useEffect(() => {
@@ -176,8 +192,9 @@ export function Shop3DHero({
 
   return (
     <section
+      ref={section}
       className="relative w-full overflow-hidden bg-[#0f0e0d] select-none"
-      style={{ height: `max(520px, calc(100svh - ${topOffset}px))` }}
+      style={{ height: `max(480px, calc(100svh - ${top}px))` }}
     >
       <div
         ref={wrap}
