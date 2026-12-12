@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ShopFloor, ShopItem } from "@/lib/data";
 import { formatMoney } from "@/lib/format";
-import { fitShopWidth, slideLimit } from "./layout";
+import { STATION_LABELS, fitShopWidth, planFloor, slideLimit, stationsFor, type RackKind } from "./layout";
 import type { Rig } from "./scene";
 
 // three.js is heavy — load it only in the browser, after the page is interactive
@@ -52,6 +52,7 @@ export function Shop3DHero({
   const [aspect, setAspect] = useState(16 / 9);
   const [floor, setFloor] = useState(0);
   const [zoomed, setZoomed] = useState(false);
+  const [rack, setRack] = useState<RackKind>("back");
   const [hovered, setHovered] = useState<ShopItem | null>(null);
   const [visible, setVisible] = useState(true);
   const [ready, setReady] = useState(false);
@@ -73,6 +74,8 @@ export function Shop3DHero({
     width,
     levels: floors.length,
     skipIntro: false,
+    rack: "back",
+    orbitDrag: 0,
   });
 
   // Fill exactly the screen below the header/announcement bar: measure where the hero starts
@@ -116,16 +119,19 @@ export function Shop3DHero({
   }, []);
 
   const goFloor = useCallback(
-    (i: number) => {
+    (i: number, toRack: RackKind = "back") => {
       const lim = slideLimit(width);
       const r = rig.current;
       r.floor = i;
       r.minX = -lim;
       r.maxX = lim;
-      r.x = Math.max(-lim, Math.min(lim, r.x));
+      r.x = toRack === "back" ? Math.max(-lim, Math.min(lim, r.x)) : 0;
+      r.rack = toRack;
+      r.orbitDrag = 0;
       r.zoom = true;
       r.skipIntro = true;
       setFloor(i);
+      setRack(toRack);
       setZoomed(true);
       setIntroDone(true);
       setHovered(null);
@@ -133,17 +139,30 @@ export function Shop3DHero({
     [width],
   );
 
+  /** Turn the camera to another rack on the current floor. */
+  const goRack = useCallback((toRack: RackKind) => {
+    const r = rig.current;
+    r.rack = toRack;
+    r.orbitDrag = 0;
+    if (toRack === "back") r.x = 0;
+    setRack(toRack);
+    setHovered(null);
+  }, []);
+
   const overview = useCallback(() => {
     rig.current.zoom = false;
     rig.current.x = 0;
+    rig.current.rack = "back";
     setZoomed(false);
+    setRack("back");
     setHovered(null);
   }, []);
 
   const slide = useCallback((dx: number) => {
     const r = rig.current;
     if (!r.zoom) return;
-    r.x = Math.max(r.minX, Math.min(r.maxX, r.x + dx));
+    if (r.rack === "back") r.x = Math.max(r.minX, Math.min(r.maxX, r.x + dx));
+    else if (r.rack === "roundL" || r.rack === "roundR") r.orbitDrag -= dx * 0.6;
   }, []);
 
   // Drag / swipe sideways to walk along the racks (vertical swipes still scroll the page)
@@ -187,17 +206,22 @@ export function Shop3DHero({
   }, []);
 
   const onSelect = useCallback(
-    (item: ShopItem, floorIndex: number, x: number) => {
-      if (!rig.current.zoom) {
-        // from the storefront view, a tap walks you to that piece instead of leaving the page
-        goFloor(floorIndex);
-        rig.current.x = Math.max(rig.current.minX, Math.min(rig.current.maxX, x));
+    (item: ShopItem, floorIndex: number, itemRack: RackKind) => {
+      const r = rig.current;
+      if (!r.zoom || r.floor !== floorIndex) {
+        // from outside (or another floor): go straight to that rack
+        goFloor(floorIndex, itemRack);
+        return;
+      }
+      if (r.rack !== itemRack) {
+        // tapping a piece on another rack turns the camera to face that rack
+        goRack(itemRack);
         return;
       }
       if (item.demo) return; // sample piece: nothing to open yet
       router.push(`/product/${item.slug}`);
     },
-    [router, goFloor],
+    [router, goFloor, goRack],
   );
   const onFloor = useCallback(
     (i: number) => {
@@ -209,6 +233,9 @@ export function Shop3DHero({
   const onReady = useCallback(() => setReady(true), []);
 
   const current = floors[floor];
+  const stations = stationsFor(planFloor(current?.items.length ?? 0, width).counts);
+  const stationIndex = Math.max(0, stations.indexOf(rack));
+  const step = (dir: -1 | 1) => goRack(stations[(stationIndex + dir + stations.length) % stations.length]);
   const shopHref = zoomed && current?.categorySlug ? `/shop?category=${current.categorySlug}` : "/shop";
   const showIntro = !introDone && !reducedMotion;
 
@@ -224,8 +251,8 @@ export function Shop3DHero({
         tabIndex={0}
         aria-label={`3D view of the ${storeName} shop. Use left and right arrow keys to browse.`}
         onKeyDown={(e) => {
-          if (e.key === "ArrowLeft") slide(-1.6);
-          if (e.key === "ArrowRight") slide(1.6);
+          if (e.key === "ArrowLeft" && zoomed) step(-1);
+          if (e.key === "ArrowRight" && zoomed) step(1);
           if (e.key === "ArrowUp" && floor < floors.length - 1) goFloor(floor + 1);
           if (e.key === "ArrowDown" && floor > 0) goFloor(floor - 1);
           if (e.key === "Escape") overview();
@@ -323,30 +350,41 @@ export function Shop3DHero({
           </div>
         )}
 
-        {/* slide controls (inside a floor) */}
+        {/* rack controls (inside a floor): arrows turn the camera to the next rack */}
         <div
           className={`absolute bottom-5 right-4 md:right-auto md:left-1/2 md:-translate-x-1/2 md:bottom-8 flex items-center gap-2 md:gap-3 transition-opacity ${zoomed ? "opacity-100" : "pointer-events-none opacity-0"}`}
         >
           <button
             type="button"
-            onClick={() => slide(-2.4)}
+            onClick={() => step(-1)}
             className="h-11 w-11 rounded-full bg-paper/90 text-lg shadow-sm backdrop-blur hover:bg-paper"
-            aria-label="Browse left"
+            aria-label="Previous rack"
           >
             ←
           </button>
-          <span className="hidden md:block eyebrow text-ink/70 bg-paper/70 px-3 py-1.5 rounded-full backdrop-blur">
-            Drag to browse · tap a piece
-          </span>
+          <div className="hidden sm:flex flex-col items-center bg-paper/85 px-4 py-1.5 rounded-full backdrop-blur min-w-40">
+            <span className="eyebrow text-ink">{STATION_LABELS[rack]}</span>
+            <span className="mt-1 flex gap-1" aria-hidden>
+              {stations.map((st) => (
+                <span key={st} className={`h-1 w-1 rounded-full ${st === rack ? "bg-ink" : "bg-ink/25"}`} />
+              ))}
+            </span>
+          </div>
           <button
             type="button"
-            onClick={() => slide(2.4)}
+            onClick={() => step(1)}
             className="h-11 w-11 rounded-full bg-paper/90 text-lg shadow-sm backdrop-blur hover:bg-paper"
-            aria-label="Browse right"
+            aria-label="Next rack"
           >
             →
           </button>
         </div>
+
+        {zoomed && (
+          <p className="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 eyebrow text-ink/70 bg-paper/75 px-3 py-1.5 rounded-full backdrop-blur whitespace-nowrap">
+            {floor + 1}F · {STATION_LABELS[rack]} · tap a rack to face it
+          </p>
+        )}
 
         <Link href={shopHref} className="absolute md:bottom-8 md:right-8 btn btn-solid px-4 py-3 hidden md:inline-flex">
           {zoomed ? `Shop ${current?.label ?? "all"}` : "Shop all"}

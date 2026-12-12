@@ -15,6 +15,24 @@ const ROUND_CAP = 5;
 export const ROUND_R = 0.55;
 
 export type RackKind = "back" | "left" | "right" | "roundL" | "roundR";
+
+/** Centre (z) of the side-wall rails. */
+export const SIDE_Z = (-DEPTH + 1.3 - 2.7) / 2;
+
+/** Where the camera can stop inside a floor, left to right. */
+export const STATION_ORDER: RackKind[] = ["left", "roundL", "back", "roundR", "right"];
+export const STATION_LABELS: Record<RackKind, string> = {
+  left: "Left wall",
+  roundL: "Round rack",
+  back: "Centre wall",
+  roundR: "Round rack",
+  right: "Right wall",
+};
+
+/** Stations that actually have clothes on this floor (the centre wall is always there). */
+export function stationsFor(counts: Record<RackKind, number>) {
+  return STATION_ORDER.filter((r) => r === "back" || counts[r] > 0);
+}
 export type Placement = { rack: RackKind; x: number; z: number; rotY: number };
 
 export function shopWidth(floors: { items: unknown[] }[]) {
@@ -68,7 +86,7 @@ export function planFloor(n: number, width: number) {
   for (let i = 0; i < back; i++) {
     out.push({ rack: "back", x: -(back * SPACING) / 2 + SPACING * (i + 0.5), z: BACK_Z + 0.06, rotY: 0 });
   }
-  const sideCenter = (-DEPTH + 1.3 + -2.7) / 2;
+  const sideCenter = SIDE_Z;
   const side = (count: number, sign: -1 | 1, rack: RackKind) => {
     for (let i = 0; i < count; i++) {
       out.push({

@@ -15,9 +15,11 @@ import {
   ROUND_R,
   SPACING,
   planFloor,
+  SIDE_Z,
   roundCenters,
   storefrontHeight,
   type Placement,
+  type RackKind,
 } from "./layout";
 
 /** Camera target + intro state, mutated by the hero UI. */
@@ -30,6 +32,10 @@ export type Rig = {
   width: number;
   levels: number;
   skipIntro: boolean;
+  /** which rack the camera faces inside a floor */
+  rack: RackKind;
+  /** extra orbit angle from dragging at a round rack (radians) */
+  orbitDrag: number;
 };
 
 const COLORS = {
@@ -67,7 +73,7 @@ type SceneProps = {
   active: boolean;
   reducedMotion: boolean;
   onHover: (item: ShopItem | null) => void;
-  onSelect: (item: ShopItem, floor: number, x: number) => void;
+  onSelect: (item: ShopItem, floor: number, rack: RackKind) => void;
   onFloor: (index: number) => void;
   onReady?: () => void;
 };
@@ -129,6 +135,8 @@ function CameraRig({
   onReady?: () => void;
 }) {
   const look = useRef(new THREE.Vector3(0, 3, -2));
+  const orbit = useRef(0);
+  const lastRack = useRef<RackKind>("back");
   useEffect(() => {
     INTRO.start = -1; // a fresh canvas replays the intro
   }, []);
@@ -156,11 +164,31 @@ function CameraRig({
     const k = reducedMotion ? 1 : 1 - Math.exp(-dt * (intro ? 1.15 : 2.6));
 
     if (r.zoom) {
-      // step just inside the open storefront and face the back wall
       const y = r.floor * FLOOR_H;
-      // stand in the doorway; turn a little towards the side racks when sliding
-      cam.position.lerp(goal.current.set(r.x, y + 1.65, portrait ? 1.2 : 1.6), k);
-      look.current.lerp(goal.current.set(r.x * 1.35, y + 1.32, BACK_Z - 0.5), k);
+      const W = r.width;
+      if (r.rack !== lastRack.current) {
+        lastRack.current = r.rack;
+        orbit.current = 0; // start every round-rack visit from the front
+      }
+      if (r.rack === "left" || r.rack === "right") {
+        // turn to face the side wall
+        const s = r.rack === "left" ? -1 : 1;
+        cam.position.lerp(goal.current.set(s * (W / 2 - (portrait ? 3.1 : 2.7)), y + 1.6, SIDE_Z + 0.2), k);
+        look.current.lerp(goal.current.set(s * (W / 2), y + 1.35, SIDE_Z), k);
+      } else if (r.rack === "roundL" || r.rack === "roundR") {
+        // circle around the round rack (360°), slowly on its own; dragging turns it further
+        const rc = roundCenters(W);
+        const cx = r.rack === "roundL" ? rc.left : rc.right;
+        if (!reducedMotion) orbit.current += dt * 0.32;
+        const a = orbit.current + r.orbitDrag;
+        const R = portrait ? 2.4 : 2.05;
+        cam.position.lerp(goal.current.set(cx + Math.sin(a) * R, y + 1.75, rc.z + Math.cos(a) * R), k);
+        look.current.lerp(goal.current.set(cx, y + 1.45, rc.z), k);
+      } else {
+        // centre wall: stand in the doorway; dragging walks along it
+        cam.position.lerp(goal.current.set(r.x, y + 1.65, portrait ? 1.2 : 1.6), k);
+        look.current.lerp(goal.current.set(r.x, y + 1.32, BACK_Z - 0.5), k);
+      }
     } else {
       // Storefront fills the screen: sign at the top edge, floor at the bottom edge.
       // The hero picks a shop width that matches the screen shape, so the side walls
@@ -312,7 +340,7 @@ function Storey({
   index: number;
   width: number;
   onHover: (item: ShopItem | null) => void;
-  onSelect: (item: ShopItem, floor: number, x: number) => void;
+  onSelect: (item: ShopItem, floor: number, rack: RackKind) => void;
   onFloor: (index: number) => void;
 }) {
   const { led } = useIntro();
@@ -326,7 +354,7 @@ function Storey({
   const label = useFontTexture(`${index + 1}F  ·  ${floor.label}`, { size: 110, color: "#2a2725" });
   const rc = roundCenters(W);
   const backLen = plan.counts.back * SPACING;
-  const sideZ = (-DEPTH + 1.3 - 2.7) / 2;
+  const sideZ = SIDE_Z;
 
   return (
     <group
@@ -391,7 +419,7 @@ function Storey({
             placement={p}
             phase={i * 1.37 + index * 0.6}
             onHover={onHover}
-            onSelect={(it) => onSelect(it, index, p.x)}
+            onSelect={(it) => onSelect(it, index, p.rack)}
           />
         );
       })}
